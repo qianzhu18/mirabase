@@ -1,0 +1,6 @@
+# The TypeScript integrations are their own pnpm workspace, outside the core one (see README.md, "Why a separate
+# workspace"). Python packages under python/ are installed with uv, one environment per package.
+packages:
+  - "js/*"
+  - "mcp"
+  - "migrate"

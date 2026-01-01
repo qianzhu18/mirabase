@@ -1,0 +1,27 @@
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Where Mirabase runs
+      options: [Starter (compose.quickstart.yml), Docker Compose, Kubernetes, AWS template, Mirabase Cloud, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag, or `curl -s $MIRABASE_API_URL/health`.
+  - type: textarea
+    id: details
+    attributes:
+      label: Requests, responses and logs
+      description: Include the error code and request_id from the response. Remove keys and personal data.
+      render: text

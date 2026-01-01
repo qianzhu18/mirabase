@@ -1,0 +1,82 @@
+{
+  "$comment": "LangGraph (namespace, key) -> Mirabase path under the default root. Python (mirabase-langgraph) and TypeScript (@mirabase/langgraph) both test against this file, so the two stores can share a Space.",
+  "root": "/langgraph",
+  "cases": [
+    {
+      "namespace": [
+        "users",
+        "ada"
+      ],
+      "key": "diet",
+      "path": "/langgraph/users/ada/diet.json"
+    },
+    {
+      "namespace": [
+        "Users",
+        "Ada"
+      ],
+      "key": "Diet",
+      "path": "/langgraph/%55sers/%41da/%44iet.json"
+    },
+    {
+      "namespace": [
+        "users",
+        "ada"
+      ],
+      "key": "DIET",
+      "path": "/langgraph/users/ada/%44%49%45%54.json"
+    },
+    {
+      "namespace": [
+        "a b",
+        "x/y"
+      ],
+      "key": "k:1",
+      "path": "/langgraph/a%20b/x%2Fy/k%3A1.json"
+    },
+    {
+      "namespace": [
+        "用户",
+        "记忆"
+      ],
+      "key": "偏好.1",
+      "path": "/langgraph/%E7%94%A8%E6%88%B7/%E8%AE%B0%E5%BF%86/%E5%81%8F%E5%A5%BD%2E1.json"
+    },
+    {
+      "namespace": [
+        "memories"
+      ],
+      "key": "..",
+      "path": "/langgraph/memories/%2E%2E.json"
+    },
+    {
+      "namespace": [
+        "memories"
+      ],
+      "key": "a.b.json",
+      "path": "/langgraph/memories/a%2Eb%2Ejson.json"
+    },
+    {
+      "namespace": [
+        "memories"
+      ],
+      "key": "%41",
+      "path": "/langgraph/memories/%2541.json"
+    },
+    {
+      "namespace": [
+        "memories"
+      ],
+      "key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/langgraph/memories/~0d4e2ca9e9cbced7a7a5380eb29e1a3783b9b6d0.json"
+    },
+    {
+      "namespace": [
+        "emoji",
+        "🙂"
+      ],
+      "key": "café",
+      "path": "/langgraph/emoji/%F0%9F%99%82/caf%C3%A9.json"
+    }
+  ]
+}

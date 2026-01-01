@@ -1,0 +1,51 @@
+# Mirabase with PostgreSQL alone: no object store and no vector index to run. Originals are files on one volume and
+# semantic search is exact, inside PostgreSQL. The same shape as the starter (compose.quickstart.yml), on Kubernetes.
+#
+#   helm install mirabase deploy/helm/mirabase -f deploy/helm/mirabase/values-minimal.yaml -f my-values.yaml
+#
+# Your own values file still names the two Secrets (`secret`, `migrationSecret`) and `publicBaseUrl`. With this file
+# the runtime Secret needs only: MIRABASE_DATABASE_URL, MIRABASE_JOB_NOTIFY_DATABASE_URL, MIRABASE_API_KEY,
+# MIRABASE_OBJECT_STORE_KEY_SECRET, MIRABASE_ACCOUNT_MEMORY_KEY_SECRET (and model keys, if you configure models).
+#
+# Limits, compared with the defaults in values.yaml:
+#   - Search scores at most MIRABASE_PG_DENSE_MAX_POINTS chunks per query scope (50,000 by default).
+#   - The originals are on one volume: no replication, and with a ReadWriteOnce volume every pod runs on one node, so a
+#     node failure stops the service until the volume is attached elsewhere. Back the volume up together with the
+#     database (docs/self-hosting.md, "Backups").
+#   - `publicBaseUrl` must be an address clients can reach: signed upload and download URLs point back at the engine.
+# To move on later, switch to the S3 driver and a vector index (values.yaml); existing originals must be copied.
+
+config:
+  MIRABASE_OBJECT_STORE_DRIVER: local
+  MIRABASE_OBJECT_STORE_LOCAL_DIR: /var/lib/mirabase/objects
+  MIRABASE_OBJECT_STORE_ENDPOINT: null
+  MIRABASE_OBJECT_STORE_REGION: null
+  MIRABASE_OBJECT_STORE_BUCKET: null
+  MIRABASE_SEARCH_PROJECTION_STORE: pg
+  MIRABASE_PG_DENSE_SEARCH: "on"
+  MIRABASE_QDRANT_URL: null
+  MIRABASE_QDRANT_COLLECTION: null
+  MIRABASE_QDRANT_CENTROID_COLLECTION: null
+
+storage:
+  persistence:
+    enabled: true
+
+api:
+  replicas: 1
+  # One replica: a budget of "at least one" would block every node drain.
+  podDisruptionBudget: null
+
+worker:
+  replicas: 1
+
+# Every pod on the node of the API pod, because a ReadWriteOnce volume attaches to one node. Remove this with a
+# ReadWriteMany storage class (`storage.persistence.accessModes`).
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: mirabase
+            app.kubernetes.io/component: api

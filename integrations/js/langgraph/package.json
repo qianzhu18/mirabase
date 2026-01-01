@@ -1,0 +1,64 @@
+{
+  "name": "@mirabase/langgraph",
+  "version": "0.11.0",
+  "description": "Mirabase long-term memory store for LangGraph.js",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://mirabase.io/developers",
+  "keywords": [
+    "mirabase",
+    "ai-agents",
+    "agent-memory",
+    "memory",
+    "long-term-memory",
+    "langgraph",
+    "store",
+    "llm"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@mirabase/sdk": ">=0.11.0 <0.12.0",
+    "@langchain/langgraph-checkpoint": ">=1.2.3 <2.0.0"
+  },
+  "devDependencies": {
+    "@mirabase/sdk": "link:../../.sdk/developer",
+    "@langchain/core": "1.4.1",
+    "@langchain/langgraph": "1.7.5",
+    "@langchain/langgraph-checkpoint": "1.2.3",
+    "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mirabase/mirabase.git",
+    "directory": "integrations/js/langgraph"
+  },
+  "bugs": {
+    "url": "https://github.com/mirabase/mirabase/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

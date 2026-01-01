@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
+  "root": false,
+  "extends": "//",
+  "files": {
+    "includes": [
+      "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,json,jsonc}",
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!**/.next",
+      "!!**/.venv",
+      "!!**/.sdk",
+      "!**/*.d.ts"
+    ]
+  }
+}

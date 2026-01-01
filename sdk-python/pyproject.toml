@@ -1,0 +1,43 @@
+[build-system]
+# PEP 639 `license = "<SPDX expression>"` and `license-files` need setuptools 77 or later.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mirabase"
+version = "0.11.0"
+description = "Python SDK for Mirabase: versioned files, search, memory with sources and token-budgeted context for AI agents"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Mirabase" }]
+# Matches the CI matrix (3.11, 3.12, 3.13). Add a version to CI first, then its classifier.
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["mirabase", "agent", "ai-agents", "agent-memory", "memory", "knowledge", "rag", "llm", "context", "mcp", "sdk"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/mirabase/mirabase"
+Issues = "https://github.com/mirabase/mirabase/issues"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
+Homepage = "https://mirabase.io/developers"
+Documentation = "https://mirabase.io/developers/sdks"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The type marker must ship with the package for type checkers to use its inline types.
+[tool.setuptools.package-data]
+mirabase = ["py.typed"]

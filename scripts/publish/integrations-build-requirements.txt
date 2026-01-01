@@ -1,0 +1,15 @@
+# The Python integrations build with hatchling (their pyproject.toml pins it), and the bytes of their wheels and sdists
+# depend on its version and on its dependencies, so the release build pins all of them, with their hashes. Kept apart
+# from python-build-requirements.txt so that the SDK's build environment, and so its bytes, do not change.
+# Install with: python -m pip install --only-binary :all: --require-hashes -r scripts/publish/integrations-build-requirements.txt
+# Changing a version changes the bytes of every later build; do it in its own commit, before a release.
+hatchling==1.27.0 \
+    --hash=sha256:d3a2f3567c4f926ea39849cdf924c7e99e6686c9c8e288ae1037c8fa2a5d937b
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pathspec==1.1.1 \
+    --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+pluggy==1.7.0 \
+    --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec
+trove-classifiers==2026.9.21.13 \
+    --hash=sha256:8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17

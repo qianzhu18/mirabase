@@ -1,0 +1,25 @@
+Mirabase {{ .Chart.AppVersion }} is installed as {{ include "mirabase.fullname" . }}.
+
+API: {{ if .Values.ingress.enabled }}https://{{ .Values.ingress.host }}{{ else }}kubectl port-forward svc/{{ include "mirabase.fullname" . }} 4010:{{ .Values.service.port }}{{ end }}
+
+Open the first tenant and print its root key (once). The pod reads the Secret {{ include "mirabase.migrationSecretName" . }}, which must hold
+MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL (the owner connection string), so that string never appears on a command
+line; it uses the chart's image pull Secrets:
+
+  kubectl run mirabase-bootstrap --namespace {{ .Release.Namespace }} --rm -i --restart=Never --image={{ include "mirabase.image" . }} --overrides='{"apiVersion": "v1", "spec": {
+    "enableServiceLinks": false, "imagePullSecrets": {{ toJson .Values.imagePullSecrets }}, "containers": [{"name": "mirabase-bootstrap", "image": "{{ include "mirabase.image" . }}",
+    "command": ["node", "dist/ops/developer-bootstrap-cli.js", "--tenant", "my-org", "--key-name", "admin"],
+    "env": [{"name": "MIRABASE_DEVELOPER_API", "value": "on"}],
+    "envFrom": [{"secretRef": {"name": "{{ include "mirabase.migrationSecretName" . }}"}}]}]}}'
+
+The key is in the one JSON line it prints (.key.token); nothing else keeps a copy. Add "--recover" to the command list
+to issue a new key for that tenant's administrator if the root key is lost.
+
+Then: curl -H "Authorization: Bearer <key>" <api>/v2/whoami
+{{- if and .Values.migrations.enabled (not .Values.migrationSecret.existingSecret) }}
+
+The Secret {{ include "mirabase.migrationSecretName" . }} was created from migrationSecret.values and holds the owner connection string. No pod
+mounts it. `helm uninstall` does not remove it:
+
+  kubectl delete secret {{ include "mirabase.migrationSecretName" . }} --namespace {{ .Release.Namespace }}
+{{- end }}

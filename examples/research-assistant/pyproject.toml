@@ -1,0 +1,21 @@
+[project]
+name = "example-research-assistant"
+version = "0.0.0"
+description = "A research assistant on Mirabase and LlamaIndex: cited answers from your papers, a versioned report"
+requires-python = ">=3.11"
+dependencies = ["mirabase-llamaindex", "mirabase"]
+
+[tool.uv]
+package = false
+
+# This checkout's packages, as a user would install them once they are published.
+[tool.uv.sources]
+mirabase-llamaindex = { path = "../../integrations/python/llamaindex", editable = true }
+mirabase = { path = "../../sdk-python", editable = true }
+
+[dependency-groups]
+dev = ["ruff==0.17.5"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

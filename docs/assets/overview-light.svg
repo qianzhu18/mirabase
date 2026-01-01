@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="870" viewBox="0 0 760 870" role="img" aria-labelledby="title desc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">
+<title id="title">Mirabase architecture</title><desc id="desc">Agents, applications and operators call one API. A Space holds four layers: files with versions and branches, a knowledge base built from them, memories with their provenance, and the context compiler, which packs all three into one context pack per task within a token budget. Workers parse, index, extract and sweep in the background, using the models. Records live in the main database, vectors in the vector index, originals in the object store.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#27486f"/></marker></defs>
+<rect width="100%" height="100%" fill="#f4f4f1"/>
+<rect x="20" y="44" width="460" height="96" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="62" fill="#55555b" font-size="12" letter-spacing="1">CALLER</text>
+<rect x="20" y="174" width="460" height="96" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="192" fill="#55555b" font-size="12" letter-spacing="1">MIRABASE API</text>
+<rect x="20" y="304" width="460" height="416" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="322" fill="#55555b" font-size="12" letter-spacing="1">SPACE</text>
+<rect x="32" y="330" width="436" height="90" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="44" y="348" fill="#55555b" font-size="12" letter-spacing="1">FILE SYSTEM</text>
+<rect x="32" y="428" width="436" height="90" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="44" y="446" fill="#55555b" font-size="12" letter-spacing="1">KNOWLEDGE BASE</text>
+<rect x="32" y="526" width="436" height="90" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="44" y="544" fill="#55555b" font-size="12" letter-spacing="1">MEMORY</text>
+<rect x="32" y="624" width="436" height="90" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="44" y="642" fill="#55555b" font-size="12" letter-spacing="1">CONTEXT COMPILER</text>
+<rect x="510" y="44" width="230" height="226" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="522" y="62" fill="#55555b" font-size="12" letter-spacing="1">MODELS (OPTIONAL)</text>
+<rect x="510" y="304" width="230" height="416" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="522" y="322" fill="#55555b" font-size="12" letter-spacing="1">WORKER</text>
+<rect x="20" y="762" width="720" height="96" fill="none" stroke="#85858a" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="780" fill="#55555b" font-size="12" letter-spacing="1">STORAGE</text>
+<path d="M250 140 L250 174" fill="none" stroke="#27486f" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M250 270 L250 304" fill="none" stroke="#27486f" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M472 230 L510 230" fill="none" stroke="#27486f" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M625 304 L625 270" fill="none" stroke="#27486f" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M522 555 L480 555" fill="none" stroke="#27486f" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M250 720 L250 762" fill="none" stroke="#27486f" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M625 720 L625 762" fill="none" stroke="#27486f" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<rect x="32" y="70" width="136" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="44" y="94.25" fill="#141414" font-size="15" font-weight="600">Agents</text>
+<text x="44" y="113.625" fill="#55555b" font-size="12.5">MCP, skills</text>
+<rect x="182" y="70" width="136" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="194" y="94.25" fill="#141414" font-size="15" font-weight="600">Apps</text>
+<text x="194" y="113.625" fill="#55555b" font-size="12.5">SDKs, REST</text>
+<rect x="332" y="70" width="136" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="344" y="94.25" fill="#141414" font-size="15" font-weight="600">Operators</text>
+<text x="344" y="113.625" fill="#55555b" font-size="12.5">CLI, metrics</text>
+<rect x="32" y="200" width="136" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="44" y="224.25" fill="#141414" font-size="15" font-weight="600">Keys</text>
+<text x="44" y="243.625" fill="#55555b" font-size="12.5">who may do what</text>
+<rect x="182" y="200" width="136" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="194" y="224.25" fill="#141414" font-size="15" font-weight="600">Files</text>
+<text x="194" y="243.625" fill="#55555b" font-size="12.5">versions, merge</text>
+<rect x="328" y="200" width="144" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="340" y="224.25" fill="#141414" font-size="15" font-weight="600">Retrieval</text>
+<text x="340" y="243.625" fill="#55555b" font-size="12.5">context, answers</text>
+<rect x="44" y="362" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="56" y="390.95" fill="#141414" font-size="15" font-weight="600">Paths</text>
+<rect x="184" y="362" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="196" y="390.95" fill="#141414" font-size="15" font-weight="600">Versions</text>
+<rect x="324" y="362" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="336" y="390.95" fill="#141414" font-size="15" font-weight="600">Branches</text>
+<rect x="44" y="460" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="56" y="488.95" fill="#141414" font-size="15" font-weight="600">Full text</text>
+<rect x="184" y="460" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="196" y="488.95" fill="#141414" font-size="15" font-weight="600">Vectors</text>
+<rect x="324" y="460" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="336" y="488.95" fill="#141414" font-size="15" font-weight="600">Tables</text>
+<rect x="44" y="558" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="56" y="586.95" fill="#141414" font-size="15" font-weight="600">Memories</text>
+<rect x="184" y="558" width="132" height="48" fill="#e3e7ee" stroke="#27486f" stroke-width="1.6"/>
+<text x="196" y="586.95" fill="#141414" font-size="15" font-weight="600">Provenance</text>
+<rect x="324" y="558" width="132" height="48" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="336" y="586.95" fill="#141414" font-size="15" font-weight="600">MEMORY.md</text>
+<rect x="44" y="652" width="412" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="56" y="676.25" fill="#141414" font-size="15" font-weight="600">Context pack</text>
+<text x="56" y="695.625" fill="#55555b" font-size="12.5">files, passages, memories; rechecked; fits a budget</text>
+<rect x="522" y="70" width="206" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="94.25" fill="#141414" font-size="15" font-weight="600">Embeddings</text>
+<text x="534" y="113.625" fill="#55555b" font-size="12.5">vectors for search</text>
+<rect x="522" y="136" width="206" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="160.25" fill="#141414" font-size="15" font-weight="600">Reranker</text>
+<text x="534" y="179.625" fill="#55555b" font-size="12.5">orders candidates</text>
+<rect x="522" y="202" width="206" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="226.25" fill="#141414" font-size="15" font-weight="600">Chat model</text>
+<text x="534" y="245.625" fill="#55555b" font-size="12.5">answers, extraction</text>
+<rect x="522" y="338" width="206" height="58" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="363.25" fill="#141414" font-size="15" font-weight="600">Parse</text>
+<text x="534" y="382.625" fill="#55555b" font-size="12.5">files to text</text>
+<rect x="522" y="432" width="206" height="58" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="457.25" fill="#141414" font-size="15" font-weight="600">Index</text>
+<text x="534" y="476.625" fill="#55555b" font-size="12.5">chunks, vectors</text>
+<rect x="522" y="526" width="206" height="58" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="551.25" fill="#141414" font-size="15" font-weight="600">Extract</text>
+<text x="534" y="570.625" fill="#55555b" font-size="12.5">knowledge, memory</text>
+<rect x="522" y="620" width="206" height="58" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="534" y="645.25" fill="#141414" font-size="15" font-weight="600">Sweep</text>
+<text x="534" y="664.625" fill="#55555b" font-size="12.5">lifecycle, forgetting</text>
+<rect x="32" y="788" width="224" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="44" y="812.25" fill="#141414" font-size="15" font-weight="600">Main database</text>
+<text x="44" y="831.625" fill="#55555b" font-size="12.5">records, jobs, access</text>
+<rect x="268" y="788" width="224" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="280" y="812.25" fill="#141414" font-size="15" font-weight="600">Vector index</text>
+<text x="280" y="831.625" fill="#55555b" font-size="12.5">derived; still back it up</text>
+<rect x="504" y="788" width="224" height="56" fill="#fbfbf9" stroke="#b6b6b1" stroke-width="1"/>
+<text x="516" y="812.25" fill="#141414" font-size="15" font-weight="600">Object store</text>
+<text x="516" y="831.625" fill="#55555b" font-size="12.5">original files</text>
+<path d="M32 26 L66 26" stroke="#27486f" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="76" y="30" fill="#55555b" font-size="12">request</text>
+<path d="M152 26 L186 26" stroke="#27486f" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="196" y="30" fill="#55555b" font-size="12">background</text>
+<rect x="292" y="19" width="14" height="14" fill="#e3e7ee" stroke="#27486f" stroke-width="1.6"/>
+<text x="314" y="30" fill="#55555b" font-size="12">provenance</text>
+</svg>

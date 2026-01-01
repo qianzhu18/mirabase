@@ -1,0 +1,74 @@
+# A real S3-compatible object store for the engine's object-store tests (src/object-store/s3-live.test.ts).
+#
+# A real server, not a simulator: the adapter's value is in wire-protocol details (the SigV4 credential scope, the
+# UploadId and ETag round trip of multipart uploads, expiry and region checks on presigned URLs) that a hand-written
+# simulator would only assume. The server is SeaweedFS, the object store of the Compose deployment (docker-compose.yml).
+#
+# HTTPS only: the S3 adapter refuses a plain-HTTP endpoint (S3 signing would send credentials in clear text).
+# `scripts/dev-certs.sh` writes the self-signed certificate to `.devcerts/` (gitignored); run it first.
+#
+#   ./scripts/dev-certs.sh
+#   docker compose -f docker-compose.object-store-test.yml up -d --wait objects
+#   docker compose -f docker-compose.object-store-test.yml run --rm bucket
+#   MIRABASE_TEST_S3_LENIENT_STORE=1 pnpm --filter @mirabase/engine test src/object-store/s3-live.test.ts
+#   docker compose -f docker-compose.object-store-test.yml down -v
+#
+# SeaweedFS accepts a presigned PUT whose body does not match the signed x-amz-checksum-sha256, or that was signed for
+# another region, so those two cases are skipped against it (MIRABASE_TEST_S3_LENIENT_STORE=1); run them against a
+# store that checks both.
+#
+# Test data only: the data directory is a tmpfs, and the credentials below exist only in this container.
+name: mirabase-object-store-test
+
+services:
+  objects:
+    image: chrislusf/seaweedfs:3.80
+    command:
+      - server
+      - -dir=/data
+      - -volume.max=0
+      - -master.volumeSizeLimitMB=128
+      - -s3
+      - -s3.port=8333
+      - -s3.cert.file=/certs/public.crt
+      - -s3.key.file=/certs/private.key
+      - -s3.config=/etc/seaweedfs/s3.json
+    configs:
+      - source: s3-identities
+        target: /etc/seaweedfs/s3.json
+    volumes:
+      - ./.devcerts:/certs:ro
+    ports:
+      # Not 8333 or 9000, which another object store on the host may use: a clash is then a configuration error, not
+      # writes into someone else's bucket.
+      - "127.0.0.1:${MIRABASE_TEST_S3_PORT:-19100}:8333"
+    tmpfs:
+      - /data
+    healthcheck:
+      # An anonymous request gets 403 from the TLS listener, which is an answer.
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8333/ 2>&1 | grep -q 403"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  # One-shot: creates the test bucket with a signed request (409: it exists). It shares the store's network namespace,
+  # so it reaches it as 127.0.0.1, a name the certificate covers.
+  bucket:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      objects: { condition: service_healthy }
+    network_mode: "service:objects"
+    volumes:
+      - ./.devcerts/public.crt:/certs/public.crt:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        status=$$(curl -sS -o /dev/null -w '%{http_code}' --cacert /certs/public.crt \
+          --aws-sigv4 "aws:amz:us-east-1:s3" --user "minioadmin:minioadmin" -X PUT "https://127.0.0.1:8333/mirabase-test")
+        case "$$status" in 200|409) echo "bucket mirabase-test ready" ;; *) echo "creating the bucket returned HTTP $$status" >&2; exit 1 ;; esac
+
+configs:
+  s3-identities:
+    content: |
+      {"identities": [{"name": "test", "credentials": [{"accessKey": "minioadmin", "secretKey": "minioadmin"}],
+        "actions": ["Admin", "Read", "Write", "List", "Tagging"]}]}

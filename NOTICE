@@ -1,0 +1,23 @@
+Mirabase
+Copyright 2026 Mirabase contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party software
+--------------------
+The engine, SDKs and CLI depend on third-party packages that are downloaded at build time
+and are not redistributed in this repository. Their exact versions are pinned in pnpm-lock.yaml,
+schema/package-lock.json and clients/mirabase-cli/go.sum; each package carries its own license.
+
+The container image built from apps/mirabase-engine/Dockerfile additionally contains:
+
+- the production dependencies of the engine under /app/node_modules, each with its own license
+  file as published on npm;
+- Node.js (https://nodejs.org, MIT and the bundled licenses listed in its LICENSE file), from the
+  official node:24 Alpine base image;
+- Alpine Linux packages at the exact revisions pinned in the Dockerfile, among them ffmpeg
+  (LGPL-2.1-or-later and GPL-2.0-or-later as built by Alpine), poppler-utils (GPL-2.0-or-later),
+  LibreOffice (MPL-2.0) and Noto CJK fonts (SIL Open Font License 1.1), each under its own
+  license. Alpine Linux publishes each package's license, build recipe and source location
+  (https://pkgs.alpinelinux.org/packages?branch=v3.23); `apk info -L <package>` inside the
+  image lists what each package installed.

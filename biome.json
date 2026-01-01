@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "root": true,
+  "files": {
+    "includes": [
+      "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,json,jsonc}",
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!**/build",
+      "!!**/.next",
+      "!!**/.build",
+      "!!**/.pack",
+      "!!**/coverage",
+      "!!**/release",
+      "!!**/public",
+      "!!**/generated",
+      "!!**/vendor",
+      "!**/*.d.ts"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "correctness": {
+        "noInvalidConstructorSuper": "error",
+        "noUnreachable": "error",
+        "noUnsafeFinally": "error",
+        "useIsNan": "error",
+        "useValidTypeof": "error",
+        "noUnreachableSuper": "error"
+      },
+      "suspicious": {
+        "noAsyncPromiseExecutor": "error",
+        "noConstantBinaryExpressions": "error",
+        "noDuplicateObjectKeys": "error",
+        "noDuplicateParameters": "error",
+        "noSparseArray": "error"
+      },
+      "preset": "none"
+    }
+  }
+}

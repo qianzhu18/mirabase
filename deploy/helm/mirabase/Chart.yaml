@@ -1,0 +1,11 @@
+apiVersion: v2
+name: mirabase
+description: Mirabase engine on Kubernetes. API and worker replicas from one image, a migration Job before each install and upgrade.
+type: application
+# The chart version follows the engine release it was tested with.
+version: 0.11.0
+appVersion: "0.11.0"
+home: https://github.com/mirabase/mirabase
+sources:
+  - https://github.com/mirabase/mirabase
+keywords: [agents, memory, files, retrieval]

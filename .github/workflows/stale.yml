@@ -1,0 +1,54 @@
+# Closes what waits on its author and has had no reply: an issue labeled needs-info or needs-repro after 14 + 7 days,
+# a pull request labeled needs-info after 30 + 14 days. A comment from anyone resets the clock; the author's reply
+# sends an issue back to triage and takes needs-info off a pull request (back-to-triage.yml). Issues labeled
+# priority/p0 or type/security are never closed this way. Nothing else is closed for its age: a bug, a feature request
+# or a pull request that waits on the maintainers stays open (docs/community/triage.md).
+name: Close unanswered requests for information
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: stale
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    if: github.repository == 'mirabase/mirabase'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          any-of-issue-labels: needs-info,needs-repro
+          any-of-pr-labels: needs-info
+          exempt-issue-labels: priority/p0,type/security
+          days-before-issue-stale: 14
+          days-before-issue-close: 7
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          remove-stale-when-updated: true
+          close-issue-reason: not_planned
+          operations-per-run: 100
+          stale-issue-message: >-
+            This issue has waited 14 days for the information asked for above. It will be closed in 7 days unless
+            someone replies. Closing is not a judgement on the report: reply with the details at any time and a
+            maintainer will reopen it.
+          close-issue-message: >-
+            Closed because the information asked for did not arrive. Reply with it and a maintainer will reopen the
+            issue.
+          stale-pr-message: >-
+            This pull request has waited 30 days for the changes asked for in review. It will be closed in 14 days
+            unless someone comments. If you can't finish it, say so: someone else may pick it up.
+          close-pr-message: >-
+            Closed because the requested changes did not arrive. When you have time, comment here and a maintainer
+            will reopen it, or open a new pull request.

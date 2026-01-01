@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mirabase-crewai"
+version = "0.11.0"
+description = "Mirabase tools and knowledge storage for CrewAI"
+keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "crewai", "llm"]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11,<3.14"
+dependencies = ["mirabase>=0.11.0,<0.12", "crewai>=1.15,<2"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/mirabase/mirabase"
+Issues = "https://github.com/mirabase/mirabase/issues"
+Homepage = "https://mirabase.io/developers"
+
+[dependency-groups]
+# Exact versions the tests run against (uv.lock pins the rest).
+dev = ["pytest==9.2.0", "ruff==0.17.5", "crewai==1.15.41"]
+
+# Development and the tests use the SDK of this checkout (the package itself takes it from PyPI).
+[tool.uv.sources]
+mirabase = { path = "../../../sdk-python", editable = true }
+
+[tool.hatch.build.targets.sdist]
+# The source archive PyPI keeps: the package, its README and licence. The tests need files outside this folder
+# (../_testing, ../../scripts) and uv.lock pins this checkout's environment, so neither ships.
+include = ["src", "README.md", "LICENSE", "NOTICE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mirabase_crewai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# CrewAI warns about its own deprecated internals on every run.
+filterwarnings = ["ignore::DeprecationWarning:crewai.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <sheet><title>画布一</title><topic id="root"><title>项目</title><children>
+    <topics type="attached"><topic id="dev" xlink:href="https://example.com/"><title>开发</title><labels><label>重点</label><label>技术</label></labels><notes><plain>备注第一行</plain></notes><children><topics type="attached"><topic id="child"><title>子任务</title></topic></topics></children></topic></topics>
+    <topics type="detached"><topic id="idea"><title>想法</title></topic></topics>
+  </children></topic><relationships><relationship end1="dev" end2="idea"><title>相关</title></relationship></relationships></sheet>
+  <sheet><title>画布二</title><topic id="second"><title>第二中心</title></topic></sheet>
+</xmap-content>

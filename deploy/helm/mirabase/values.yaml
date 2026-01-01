@@ -1,0 +1,172 @@
+# Mirabase engine. The database, the vector index and the object store are external: point the engine at them through
+# the Secret below (connection strings and keys) and `config` (everything else). docs/self-hosting.md, "Kubernetes",
+# walks through an install and the model settings; docs/environment-variables.md lists every variable.
+
+image:
+  repository: ghcr.io/mirabase/mirabase-engine
+  # Defaults to the chart's appVersion. Pin a digest in production: `tag: "0.11.0@sha256:…"`.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Connection strings and secrets, in two Secrets so that the long-running pods never hold the owner role.
+#
+# `secret`: what the API and worker pods read. Name a Secret you manage (recommended), or let the chart create one from
+# `secret.values` (fine for evaluation). Values given to the chart, here or in `migrationSecret.values`, are also
+# stored in the Helm release, which anyone who may read Secrets in the namespace can decode; `existingSecret` is the
+# only way to keep the owner connection string out of it. Keys:
+#   MIRABASE_DATABASE_URL               runtime role: not the owner, not a superuser, no BYPASSRLS
+#   MIRABASE_JOB_NOTIFY_DATABASE_URL    same role, a session-mode connection (LISTEN/NOTIFY)
+#   MIRABASE_API_KEY                    operator key for /metrics and operations routes
+#   MIRABASE_OBJECT_STORE_ACCESS_KEY_ID, MIRABASE_OBJECT_STORE_SECRET_ACCESS_KEY, MIRABASE_OBJECT_STORE_KEY_SECRET
+#   MIRABASE_ACCOUNT_MEMORY_KEY_SECRET
+#   MIRABASE_QDRANT_API_KEY             required with MIRABASE_SEARCH_PROJECTION_STORE=qdrant (the default)
+#   LLM_API_KEY, MIRABASE_EMBED_API_KEY when models are configured
+# The chart refuses owner connection strings here.
+#
+# `migrationSecret`: what the migration Job reads, and nothing else does. Keys:
+#   MIRABASE_MIGRATION_DATABASE_URL     owner role, direct connection
+#   MIRABASE_DATABASE_URL               the runtime connection string, so that migrations grant that role its privileges
+#   MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL  optional: owner role, for the one-time command that opens the first
+#                                       tenant (docs/self-hosting.md, "Kubernetes"); migrations ignore it
+# A Secret you manage must exist before `helm install`: the Job runs before the chart's other objects are created.
+# A Secret the chart creates from `migrationSecret.values` is kept after the migrations (the first-tenant command in
+# the install notes reads it) and is not removed by `helm uninstall`; no pod mounts it.
+secret:
+  existingSecret: ""
+  values: {}
+migrationSecret:
+  existingSecret: ""
+  values: {}
+
+# Non-secret configuration, as environment variables. The defaults select the S3-compatible object store and the
+# vector index; fill in their addresses.
+#
+# Both addresses must be https. The engine refuses a vector index over plain http unless it is on loopback, and the
+# S3 driver refuses any endpoint that is not https, so an in-cluster Qdrant or MinIO on `http://name:port` does not
+# work: give them a certificate (and, for a private certificate authority, mount it and set NODE_EXTRA_CA_CERTS), or
+# use managed services. To run with PostgreSQL alone, without either, install with values-minimal.yaml.
+config:
+  MIRABASE_DEVELOPER_API: "on"
+  MIRABASE_OBJECT_STORE_DRIVER: s3
+  MIRABASE_OBJECT_STORE_ENDPOINT: ""
+  MIRABASE_OBJECT_STORE_REGION: ""
+  MIRABASE_OBJECT_STORE_BUCKET: ""
+  MIRABASE_CAPTURE_ORIGIN_STORE: object
+  MIRABASE_SEARCH_PROJECTION_STORE: qdrant
+  MIRABASE_QDRANT_URL: ""
+  MIRABASE_QDRANT_COLLECTION: mirabase
+  MIRABASE_QDRANT_CENTROID_COLLECTION: mirabase_centroid
+  # Search by shared words, no model needed. For search by meaning name an embeddings endpoint, and for answers and
+  # memories a chat model (docs/self-hosting.md, "Kubernetes", Models).
+  MIRABASE_EMBEDDING: hash
+  MIRABASE_ORPHAN_UPLOAD_CLEANUP_INTERVAL_SECONDS: "3600"
+  MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE: "100"
+  MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE: "100"
+  # Readiness turns 503 on SIGTERM and in-flight requests get this long before the server closes.
+  MIRABASE_HTTP_DRAIN_SECONDS: "10"
+  # Rate limits are per process unless they are shared through the database.
+  MIRABASE_DEVELOPER_SHARED_LIMITS: "on"
+  # No storage or monthly-write quota on your own deployment; set a positive number to add one.
+  MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES: "0"
+  MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES: "0"
+  MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH: "0"
+  MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH: "0"
+
+# The public URL clients reach the API at (also written into /llms.txt and error links).
+publicBaseUrl: ""
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 2Gi }
+  dbPoolSize: 12
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    minAvailable: 1
+
+worker:
+  replicas: 2
+  # Parallel jobs per worker process: fast lane, recognition (images, audio, video) and enrichment (memory, summaries).
+  workers: 4
+  mediaWorkers: 2
+  enrichWorkers: 2
+  resources:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { memory: 4Gi }
+  # The pool must hold every worker lane plus 4 (the engine refuses to start otherwise).
+  dbPoolSize: 16
+  # A worker hands back its leases on SIGTERM and stops claiming; give in-flight jobs this long.
+  drainSeconds: 60
+
+migrations:
+  # Runs `node dist/migrate.js` as a pre-install and pre-upgrade hook. Migrations hold an advisory lock, so a retried
+  # Job is safe. Read CHANGELOG.md before an upgrade: a release whose migrations are not backward compatible needs the
+  # API and workers scaled to zero first.
+  enabled: true
+  backoffLimit: 2
+  activeDeadlineSeconds: 1800
+
+service:
+  type: ClusterIP
+  port: 80
+
+# The Ingress must terminate TLS: API keys and file contents travel in every request. The chart refuses an Ingress
+# without `tls` unless `allowHttp` is true (for a cluster where TLS ends in front of the ingress controller).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls: []
+  allowHttp: false
+
+# Limits who can open connections to the API pods to the namespaces and pods you name (`from` takes NetworkPolicy
+# peers, such as your ingress controller's namespace). Empty `from` allows every pod of the cluster; nothing may connect
+# to the workers. Outgoing connections are not limited. Needs a network plugin that enforces NetworkPolicy.
+networkPolicy:
+  enabled: false
+  from: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities: { drop: [ALL] }
+
+# /var/lib/mirabase in the API and worker pods. By default scratch space for the raw layer: originals go to the object
+# store, so it stays nearly empty and is not kept.
+#
+# `persistence.enabled` puts a PersistentVolumeClaim there instead, shared by the API and worker pods. It is needed
+# with MIRABASE_OBJECT_STORE_DRIVER=local (values-minimal.yaml), where the originals are files in that directory. A
+# ReadWriteOnce volume attaches to one node, so every pod must run on that node (values-minimal.yaml sets the
+# affinity); for pods on several nodes use a ReadWriteMany storage class, or the S3 driver. `helm uninstall` removes a
+# claim the chart created, and with most storage classes its data: back it up first, or bring your own `existingClaim`.
+storage:
+  sizeLimit: 2Gi
+  persistence:
+    enabled: false
+    existingClaim: ""
+    size: 20Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}

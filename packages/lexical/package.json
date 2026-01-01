@@ -1,0 +1,33 @@
+{
+  "name": "@mirabase/lexical",
+  "version": "0.11.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:contract": "node --test tests/package.test.mjs",
+    "lint": "biome lint --error-on-warnings ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9",
+    "@types/node": "^26.0.0"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25.0.0"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,65 @@
+{
+  "name": "@mirabase/mastra",
+  "version": "0.11.0",
+  "description": "Mirabase tools and memory processor for Mastra",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://mirabase.io/developers",
+  "keywords": [
+    "mirabase",
+    "ai-agents",
+    "agent-memory",
+    "memory",
+    "long-term-memory",
+    "rag",
+    "files",
+    "mastra",
+    "llm"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@mirabase/sdk": ">=0.11.0 <0.12.0",
+    "@mastra/core": "^1.83.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@mirabase/sdk": "link:../../.sdk/developer",
+    "@mastra/core": "1.83.0",
+    "zod": "4.6.7",
+    "ai": "7.0.173"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mirabase/mirabase.git",
+    "directory": "integrations/js/mastra"
+  },
+  "bugs": {
+    "url": "https://github.com/mirabase/mirabase/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

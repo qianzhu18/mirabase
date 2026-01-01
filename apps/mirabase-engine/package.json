@@ -1,0 +1,73 @@
+{
+  "name": "@mirabase/engine",
+  "version": "0.11.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/developer-server.js",
+  "types": "dist/developer-server.d.ts",
+  "scripts": {
+    "typecheck": "pnpm --filter @mirabase/engine^... build && tsc -p tsconfig.test.json --noEmit",
+    "test": "pnpm --filter @mirabase/engine^... build && vitest run",
+    "test:unit": "pnpm --filter @mirabase/engine^... build && vitest run --config vitest.unit.config.ts",
+    "build": "pnpm --filter @mirabase/engine^... build && rm -rf dist && tsc -p tsconfig.json",
+    "lint": "biome lint --error-on-warnings .",
+    "serve": "node dist/developer-server.js",
+    "dev": "node dist/developer-server.js",
+    "migrate": "node dist/migrate.js",
+    "developer-bootstrap": "node dist/ops/developer-bootstrap-cli.js",
+    "lexical-index": "node dist/ops/lexical-index-cli.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "@firecrawl/anydoc": "^0.2.3",
+    "@hono/node-server": "^2.1.6",
+    "@mirabase/chunking": "workspace:*",
+    "@mirabase/database": "workspace:*",
+    "@mirabase/document-parsing": "workspace:*",
+    "@mirabase/evidence": "workspace:*",
+    "@mirabase/lexical": "workspace:*",
+    "@mirabase/retrieval-policy": "workspace:*",
+    "@mirabase/text-boundaries": "workspace:*",
+    "@mozilla/readability": "^0.6.0",
+    "fflate": "^0.8.3",
+    "hono": "^4.13.16",
+    "htmlparser2": "10.1.0",
+    "js-tiktoken": "1.0.21",
+    "linkedom": "^0.18.13",
+    "markdown-it": "14.3.3",
+    "pg": "^8.23.0",
+    "pino": "^10.3.1",
+    "postal-mime": "^2.7.5",
+    "standardwebhooks": "1.1.1",
+    "turndown": "^7.2.4",
+    "undici": "7.30.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@smithy/protocol-http": "^5.6.2",
+    "@smithy/types": "^4.21.0",
+    "@types/markdown-it": "14.2.0",
+    "@types/pg": "^8.21.0",
+    "@types/turndown": "^5.0.6"
+  },
+  "files": [
+    "dist",
+    "!dist/testing/**",
+    "!dist/**/*-fixture.*",
+    "!dist/**/*-test-support.*",
+    "!dist/**/vitest.config.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/developer-server.d.ts",
+      "default": "./dist/developer-server.js"
+    },
+    "./migrate": {
+      "types": "./dist/migrate.d.ts",
+      "default": "./dist/migrate.js"
+    }
+  },
+  "description": "Mirabase engine: the developer API server, workers and migrations",
+  "license": "Apache-2.0"
+}

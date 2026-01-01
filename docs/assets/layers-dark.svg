@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="716" height="640" viewBox="0 0 716 640" role="img" aria-labelledby="title desc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">
+<title id="title">The four layers of a Mirabase Space</title><desc id="desc">An agent or app writes files and conversations through the REST API, MCP or an SDK. They are stored as versioned files; workers parse and index each version into knowledge, then extract memories that cite a file version and a sentence. The context compiler reads all three layers and returns one pack per task, within a token budget, with every item cited.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9ec0ea"/></marker></defs>
+<rect width="100%" height="100%" fill="#111112"/>
+<rect x="24" y="124" width="588" height="456" fill="none" stroke="#7c7c82" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="36" y="142" fill="#a4a4aa" font-size="12.5" letter-spacing="1">SPACE</text>
+<path d="M140 90 L140 150" fill="none" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="152" y="112" fill="#a4a4aa" font-size="13.5">write files and conversations</text>
+<path d="M140 216 L140 266" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="152" y="246" fill="#a4a4aa" font-size="13.5">parse, chunk, embed, index</text>
+<path d="M140 332 L140 382" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="152" y="362" fill="#a4a4aa" font-size="13.5">extract facts, keep the quote</text>
+<path d="M76 183 L56 183 L56 531 L76 531" fill="none" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="88" y="478" fill="#a4a4aa" font-size="13.5">packs from all three layers</text>
+<path d="M76 299 L56 299" fill="none" stroke="#9ec0ea" stroke-width="1.6"/>
+<path d="M76 415 L56 415" fill="none" stroke="#9ec0ea" stroke-width="1.6"/>
+<path d="M596 531 L640 531 L640 57 L596 57" fill="none" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="658" y="294" fill="#a4a4aa" font-size="13.5" transform="rotate(90 658 294)" text-anchor="middle">context pack, every item cited</text>
+<rect x="76" y="24" width="520" height="66" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="92" y="52.8" fill="#ececea" font-size="17" font-weight="600">Your agent or app</text>
+<text x="92" y="74.5" fill="#a4a4aa" font-size="14">REST /v2 · MCP · TypeScript, Python, Go SDKs</text>
+<rect x="76" y="150" width="520" height="66" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="92" y="178.8" fill="#ececea" font-size="17" font-weight="600">Versioned files</text>
+<text x="580" y="178.8" fill="#a4a4aa" font-size="12.5" letter-spacing="1" text-anchor="end">LAYER 1</text>
+<text x="92" y="200.5" fill="#a4a4aa" font-size="14">paths, immutable versions, branches, trash</text>
+<rect x="76" y="266" width="520" height="66" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="92" y="294.8" fill="#ececea" font-size="17" font-weight="600">Extracted knowledge</text>
+<text x="580" y="294.8" fill="#a4a4aa" font-size="12.5" letter-spacing="1" text-anchor="end">LAYER 2</text>
+<text x="92" y="316.5" fill="#a4a4aa" font-size="14">parsed and indexed: full text, vectors, tables</text>
+<rect x="76" y="382" width="520" height="66" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="92" y="410.8" fill="#ececea" font-size="17" font-weight="600">Memory with provenance</text>
+<text x="580" y="410.8" fill="#a4a4aa" font-size="12.5" letter-spacing="1" text-anchor="end">LAYER 3</text>
+<text x="92" y="432.5" fill="#a4a4aa" font-size="14">facts that cite a file version and a sentence</text>
+<rect x="76" y="498" width="520" height="66" fill="#1e2938" stroke="#9ec0ea" stroke-width="1.6"/>
+<text x="92" y="526.8" fill="#ececea" font-size="17" font-weight="600">Context compiler</text>
+<text x="580" y="526.8" fill="#a4a4aa" font-size="12.5" letter-spacing="1" text-anchor="end">LAYER 4</text>
+<text x="92" y="548.5" fill="#ececea" font-size="14">one pack per task, within a token budget</text>
+<path d="M76 610 L110 610" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="120" y="614" fill="#a4a4aa" font-size="13">request</text>
+<path d="M200 610 L234 610" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="244" y="614" fill="#a4a4aa" font-size="13">background</text>
+<rect x="356" y="603" width="14" height="14" fill="#1e2938" stroke="#9ec0ea" stroke-width="1.6"/>
+<text x="378" y="614" fill="#a4a4aa" font-size="13">what the agent reads</text>
+</svg>

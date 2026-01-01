@@ -1,0 +1,4 @@
+[
+  {"title":"画布一","rootTopic":{"id":"root","title":"项目","children":{"attached":[{"id":"dev","title":"开发","href":"https://example.com/","labels":["重点","技术"],"notes":{"plain":{"content":"备注第一行"}},"children":{"attached":[{"id":"child","title":"子任务"}]}}],"detached":[{"id":"idea","title":"想法"}]}},"relationships":[{"end1Id":"dev","end2Id":"idea","title":"相关"}]},
+  {"title":"画布二","rootTopic":{"id":"second","title":"第二中心"}}
+]

@@ -1,0 +1,61 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the default experience policy snapshot is unchanged 1`] = `
+{
+  "answerContexts": 6,
+  "candidateBreadth": "pool",
+  "candidatesPerBranch": 24,
+  "evidenceUnit": "entry",
+  "factCandidatesPerBranch": 24,
+  "maxChunksPerEntry": 1,
+  "profile": "experience",
+  "relationCandidatesPerBranch": 24,
+  "relevanceDecision": "reader",
+  "rerankMinScore": null,
+  "rerankPool": 24,
+  "rerankTopN": 24,
+  "semanticProjection": "learned-experience",
+  "topK": 8,
+  "version": "mirabase.retrieval-policy/1",
+}
+`;
+
+exports[`the default knowledge policy snapshot is unchanged 1`] = `
+{
+  "answerContexts": 6,
+  "candidateBreadth": "configured",
+  "candidatesPerBranch": 24,
+  "evidenceUnit": "chunk",
+  "factCandidatesPerBranch": 24,
+  "maxChunksPerEntry": 2,
+  "profile": "knowledge",
+  "relationCandidatesPerBranch": 24,
+  "relevanceDecision": "reranker",
+  "rerankMinScore": 0.1,
+  "rerankPool": 24,
+  "rerankTopN": 24,
+  "semanticProjection": "none",
+  "topK": 8,
+  "version": "mirabase.retrieval-policy/1",
+}
+`;
+
+exports[`the default memory policy snapshot is unchanged 1`] = `
+{
+  "answerContexts": 6,
+  "candidateBreadth": "pool",
+  "candidatesPerBranch": 24,
+  "evidenceUnit": "entry",
+  "factCandidatesPerBranch": 24,
+  "maxChunksPerEntry": 1,
+  "profile": "memory",
+  "relationCandidatesPerBranch": 24,
+  "relevanceDecision": "reader",
+  "rerankMinScore": null,
+  "rerankPool": 24,
+  "rerankTopN": 24,
+  "semanticProjection": "memory-facts",
+  "topK": 8,
+  "version": "mirabase.retrieval-policy/1",
+}
+`;

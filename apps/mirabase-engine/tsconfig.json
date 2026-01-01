@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "//": "src/testing holds the test-only schema lifecycle (isolation, DROP SCHEMA) and must not reach dist. The driver itself (pg) is a production dependency.",
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*-fixture.ts",
+    "src/**/*-test-support.ts",
+    "src/**/vitest.config.ts",
+    "src/testing/**",
+    "dist"
+  ]
+}

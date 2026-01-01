@@ -1,0 +1,53 @@
+# Drafts the GitHub release for a version tag: that version's CHANGELOG.md entry, the notes GitHub generates from the
+# merged pull requests (sections in .github/release.yml), and the people credited with `Co-authored-by` in the commits
+# since the previous version. Approved pull requests are applied in the internal repository and closed rather than
+# merged (CONTRIBUTING.md), so GitHub's notes do not list their authors; the trailers do. Called by release.yml as its
+# first publishing step;
+# the draft is published by the CLI step of the same run, once the SDKs are out and the CLI archives are attached.
+# Re-running reuses an existing draft.
+name: release-notes
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        shell: bash # with pipefail: a failed git log must not leave an empty list of contributors
+        run: |
+          version="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "the release for $TAG already exists; keeping it"
+            exit 0
+          fi
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on {print}' CHANGELOG.md >changelog-entry.md
+          if ! grep -q '^### Breaking changes' changelog-entry.md || ! grep -q '^### Migrations' changelog-entry.md; then
+            echo "CHANGELOG.md has no entry for $version with Breaking changes and Migrations" >&2
+            exit 1
+          fi
+          generated=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body)
+          # Contributors since the previous version: a GitHub no-reply address becomes @login, any other the name.
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' "$TAG^" 2>/dev/null || true)
+          git log --format='%(trailers:key=Co-authored-by,valueonly)' "${previous:+$previous..}$TAG" \
+            | sed -nE 's/^ *(.*[^ ]) *<([0-9]+\+)?([^@>]+)@users\.noreply\.github\.com> *$/@\3/p; t; s/^ *(.*[^ ]) *<[^>]*> *$/\1/p' \
+            | sort -fu >contributors.txt
+          { cat changelog-entry.md; printf '\n---\n\n%s\n' "$generated"
+            if [ -s contributors.txt ]; then printf '\n## Contributors\n\nThank you to everyone whose work is in this release:\n\n'; sed 's/^/- /' contributors.txt; fi
+          } >notes.md
+          flags=(--draft --verify-tag --title "Mirabase $version" --notes-file notes.md)
+          if [[ "$version" == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}"

@@ -1,0 +1,22 @@
+{
+  "name": "example-branch-review",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env agent.ts",
+    "merge": "node --env-file-if-exists=.env merge.ts",
+    "e2e": "node --env-file-if-exists=.env e2e.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "4.0.118",
+    "@mirabase/sdk": "file:../../integrations/.sdk/mirabase-sdk-0.11.0.tgz",
+    "@mirabase/vercel-ai": "file:../../integrations/js/vercel-ai",
+    "ai": "7.0.173"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

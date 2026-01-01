@@ -1,0 +1,19 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "mirabase-api-key",
+      "description": "Mirabase API key",
+      "password": true
+    }
+  ],
+  "servers": {
+    "mirabase": {
+      "type": "http",
+      "url": "https://api.mirabase.io/mcp/lean",
+      "headers": {
+        "Authorization": "Bearer ${input:mirabase-api-key}"
+      }
+    }
+  }
+}

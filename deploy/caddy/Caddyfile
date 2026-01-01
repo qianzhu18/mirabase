@@ -1,0 +1,18 @@
+# The `tls` profile of docker-compose.yml. Two names, each with its own certificate from Let's Encrypt: the API, and the
+# object store that clients upload large files to and download them from with signed URLs. Both names must resolve to
+# this machine and ports 80 and 443 must reach it. See docs/self-hosting.md, "A domain with automatic certificates".
+{$MIRABASE_DOMAIN} {
+	reverse_proxy engine:4010
+}
+
+{$MIRABASE_OBJECTS_DOMAIN} {
+	# Uploads are as large as the engine allows; Caddy streams them and sets no limit of its own.
+	reverse_proxy https://objects:8333 {
+		# Signed URLs sign the public name, so the object store must see it unchanged.
+		header_up Host {host}
+		transport http {
+			tls_trusted_ca_certs /certs/ca.crt
+			tls_server_name objects
+		}
+	}
+}

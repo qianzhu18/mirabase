@@ -1,0 +1,19 @@
+# Reviewed findings of the release scan that are not secrets. One per line, tab separated:
+#   <tool>	<rule or detector>	<path glob, relative to the unpacked artifact or image layer>	<why it is not a secret>
+# The scan fails on any finding not listed here, and on every project rule (mirabase-*), which can never be allowlisted.
+# Add a line only after reading the finding; say why in the last column.
+gitleaks	generic-api-key	usr/local/include/node/v8-internal.h	V8 header constant (kApiTaggedSize), Node base image
+gitleaks	generic-api-key	lib/apk/db/installed	Alpine package database: package file names
+gitleaks	private-key	usr/share/misc/magic.mgc	libmagic's pattern for recognising private key files
+trufflehog	Circle	opt/yarn-v*/README.md	CI badge in the yarn README, Node base image
+trufflehog	URI	usr/lib/python3*/ensurepip/_bundled/*	example URLs inside pip's bundled wheel
+trufflehog	MongoDB	app/node_modules/.pnpm/zod@*/node_modules/zod/src/*	zod's test fixtures
+trufflehog	URI	app/node_modules/.pnpm/zod@*/node_modules/zod/src/*	zod's test fixtures
+trufflehog	Postgres	app/node_modules/.pnpm/pg-connection-string@*/node_modules/pg-connection-string/README.md	example connection strings in the pg README
+trufflehog	Postgres	app/node_modules/.pnpm/pg-pool@*/node_modules/pg-pool/README.md	example connection strings in the pg README
+trufflehog	URI	app/node_modules/.pnpm/@mixmark-io+domino@*/node_modules/@mixmark-io/domino/test/*	domino's test fixtures
+file	-	usr/local/lib/node_modules/npm/.npmrc	empty .npmrc shipped by npm in the Node base image
+file	-	usr/share/mime/application/vnd.sqlite3.xml	MIME type description, not a database
+file	-	usr/share/gnupg/sks-keyservers.netCA.pem	public CA certificate shipped by gnupg
+file	-	var/log/.wh.apk.log	whiteout of the apk log (removed in that layer)
+file	-	var/log/apk.log	apk's install log in a lower layer (package names only); a later layer removes it

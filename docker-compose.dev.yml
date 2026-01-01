@@ -1,0 +1,87 @@
+# Local developer stack for the `/v2` developer API: PostgreSQL with the vector extension, the vector index (Qdrant)
+# and an S3-compatible object store (SeaweedFS) with TLS. Driven by `pnpm dev:stack` (scripts/dev/stack.sh), which also
+# generates the certificate, creates the bucket and the runtime role, migrates, starts the engine on the host and issues
+# a key. Tear down with `pnpm dev:stack:down`; that deletes the volumes below.
+#
+# This is for trying the API on your machine, not for tests or production:
+#   - no tmpfs: data lives in named volumes and survives `up` again until `down`;
+#   - the test compose (docker-compose.test.yml) turns fsync off and keeps everything in memory, this one does not;
+#   - `max_wal_size=96MB` and the memory limits keep the stack small, because the Docker VM is usually shared.
+#
+# Ports default to 54379 / 63379 / 9379 so that the stack does not collide with the test stack (54329 / 63339) or with a
+# PostgreSQL or Qdrant you already run. Override them with MIRABASE_DEV_PG_PORT, MIRABASE_DEV_QDRANT_PORT and
+# MIRABASE_DEV_S3_PORT; the script reads the same variables.
+services:
+  postgres:
+    image: ${MIRABASE_DEV_PG_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_USER: mirabase
+      POSTGRES_PASSWORD: mirabase
+      POSTGRES_DB: mirabase_dev
+    ports:
+      - "127.0.0.1:${MIRABASE_DEV_PG_PORT:-54379}:5432"
+    command: ["postgres", "-c", "max_wal_size=96MB", "-c", "max_connections=200"]
+    mem_limit: 1g
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mirabase -d mirabase_dev"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # The engine accepts plain http to the vector index only on a loopback address (search-projection/qdrant/config.ts),
+  # which is what this is: the port is bound to 127.0.0.1 and the engine runs on the host.
+  qdrant:
+    image: ${MIRABASE_DEV_QDRANT_IMAGE:-qdrant/qdrant:v1.12.5}
+    ports:
+      - "127.0.0.1:${MIRABASE_DEV_QDRANT_PORT:-63379}:6333"
+    mem_limit: 768m
+    volumes:
+      - qdrant:/qdrant/storage
+    healthcheck:
+      # The image has bash but no curl or wget.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # The engine's S3 driver only talks HTTPS (object-store/s3-support.ts): S3 signing sends credentials, so a
+  # plain-text endpoint is refused rather than allowed for local use. The object store therefore serves the self-signed
+  # certificate from scripts/dev-certs.sh (`.devcerts/`, SAN 127.0.0.1 and localhost), and the engine trusts it through
+  # NODE_EXTRA_CA_CERTS.
+  #
+  # SeaweedFS rather than MinIO: the MinIO images are no longer pullable from Docker Hub (`minio/minio` is gone), and
+  # SeaweedFS speaks the S3 calls the engine uses (path-style, multipart, ranged GET). The credentials are in
+  # scripts/dev/seaweedfs-s3.json; they only exist inside this stack.
+  objects:
+    image: ${MIRABASE_DEV_S3_IMAGE:-chrislusf/seaweedfs:3.80}
+    command:
+      - server
+      - -dir=/data
+      - -master.volumeSizeLimitMB=128
+      - -volume.max=0
+      - -s3
+      - -s3.port=8333
+      - -s3.cert.file=/certs/public.crt
+      - -s3.key.file=/certs/private.key
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:${MIRABASE_DEV_S3_PORT:-9379}:8333"
+    mem_limit: 512m
+    volumes:
+      - ./.devcerts:/certs:ro
+      - ./scripts/dev/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+      - objects:/data
+    healthcheck:
+      # Busybox wget cannot verify our certificate, so this only asks whether the TLS listener answers (an anonymous
+      # request gets 403, which is an answer). The script then creates the bucket with a signed request.
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8333/ 2>&1 | grep -q 403"]
+      interval: 1s
+      timeout: 3s
+      retries: 90
+
+volumes:
+  pgdata:
+  qdrant:
+  objects:

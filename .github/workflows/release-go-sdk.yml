@@ -1,0 +1,71 @@
+# Release workflow for the Go SDK. Only release.yml calls it, after the TypeScript and Python SDKs are published and
+# after its own checks (the tag is on main and names every version). It cannot be started by hand: a tag pushed here
+# is served by the Go module proxy for that version for ever.
+#
+# Go modules need no registry upload: a release is a git tag `sdk-go/vX.Y.Z` (the module lives in a subdirectory,
+# so the tag carries that prefix). The proxy and pkg.go.dev pick the tag up on the first request; the last step makes
+# that request so the version is cached and listed right away.
+name: release-go-sdk
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version without the v, matching sdk-go/version.go (e.g. 0.11.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: vars.MIRABASE_RELEASE == 'enabled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the tag
+    env:
+      VERSION: ${{ inputs.version }}
+    defaults:
+      run:
+        working-directory: sdk-go
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false # the checks below run without a token; only the Tag step gets one
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: sdk-go/go.mod
+          check-latest: true
+      - name: The input is a version and names the tag that started the release
+        run: |
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' || { echo "not a version" >&2; exit 1; }
+          [ "$GITHUB_REF" = "refs/tags/v$VERSION" ] || { echo "$GITHUB_REF is not the tag v$VERSION" >&2; exit 1; }
+      - name: Version in the source matches the input
+        run: grep -qF "const Version = \"$VERSION\"" version.go
+      - name: Changelog has an entry for the version
+        run: grep -qxF "## $VERSION" CHANGELOG.md
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="sdk-go/v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            if [ "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA" ]; then
+              echo "$tag already points at this commit (a re-run)"
+              exit 0
+            fi
+            echo "$tag already exists on another commit; a released version never moves" >&2
+            exit 1
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$tag"
+      - name: Warm the module proxy
+        run: GOPROXY=https://proxy.golang.org GOFLAGS=-mod=mod go list -m "$(go list -m)@v$VERSION"

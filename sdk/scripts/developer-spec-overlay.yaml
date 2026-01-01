@@ -1,0 +1,5 @@
+# Operations whose design is final but which the specification does not declare yet. They go through the same generator:
+# once the specification declares the same method and path, or a schema of the same name, the generator skips the
+# overlay entry and prints a notice; delete the entry then.
+paths: {}
+schemas: {}

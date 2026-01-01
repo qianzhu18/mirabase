@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a capability, an integration, or a change to an existing behaviour.
+labels: ["type/feature", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Check the [public roadmap](https://mirabase.io/roadmap) first: if the feature is already there, vote for it
+        instead of opening a new request. For an idea that is still open, start a discussion in
+        [Ideas](https://github.com/mirabase/mirabase/discussions/categories/ideas).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should Mirabase do? Include the API shape (endpoint, MCP tool, SDK method) if you have one in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Files, versions and branches
+        - Retrieval and answers
+        - Memory
+        - MCP and agent integrations
+        - SDKs and CLI
+        - Self-hosting and operations
+        - Other
+    validations:
+      required: true

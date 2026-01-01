@@ -1,0 +1,305 @@
+# Self-hosting on one machine for production: PostgreSQL, the vector index (Qdrant), an S3-compatible object store
+# (SeaweedFS), a small local embedding model and the engine, built from this checkout until images are published. See
+# docs/self-hosting.md. To try Mirabase, use compose.quickstart.yml instead (the engine, PostgreSQL and stand-in models).
+#
+#   ./scripts/self-host.sh up                                     # all of the steps below, and saves the root key
+#   ./scripts/self-host.sh models                                 # an answer model and the other models, checked live
+#   ./scripts/self-host.sh doctor                                 # what is installed, running and configured
+#
+#   ./scripts/self-host.sh init                                   # writes .self-host/: secrets, certificate, roles
+#   docker compose up -d --wait                                   # builds the image, migrates, starts everything
+#   docker compose up -d --build                                  # rebuilds after you update the checkout
+#   docker compose run --rm bootstrap --tenant my-org --key-name admin    # prints a root API key, once
+#   curl -s http://127.0.0.1:4010/ready
+#
+# The engine refuses plain HTTP to the object store, and to the vector index anywhere but loopback, so both serve TLS
+# with a certificate that `init` signs with its own authority; the engine trusts that authority through
+# NODE_EXTRA_CA_CERTS, and the authority's key stays in `.self-host/ca/` and is mounted nowhere. Nothing is
+# published beyond 127.0.0.1: the API on 4010, and the object store on 8333 for signed upload and download URLs. To
+# serve both on a domain with automatic certificates, set MIRABASE_DOMAIN (and MIRABASE_OBJECTS_DOMAIN, a second name
+# for uploads and downloads of large files) in .env before the first `init`; `./scripts/self-host.sh up` then starts the
+# `tls` profile (ports 80 and 443 must reach this machine; docs/self-hosting.md).
+#
+# Images are pinned by digest to the versions this file was tested with; the tag after each name says which. Networks:
+# `data`, `models` and `store` have no route out, so the databases and the model server can neither be reached from
+# outside nor call out; only the engine, the proxy and the object store's S3 port sit on `edge`.
+#
+# Embeddings: the `embeddings` service runs Qwen3-Embedding-0.6B (Apache-2.0, 1024 dimensions) on the CPU; the first
+# start downloads it once (610 MiB) into the `models` volume. It idles when `.self-host/engine.env` names another
+# embedder.
+#
+# Data lives in the named volumes below. `docker compose down` keeps them; `docker compose down --volumes` deletes them.
+# Keep `.self-host/` with your backups: it holds the object-store key secret that object names are derived from.
+name: mirabase
+
+x-engine: &engine
+  # Until the first release no engine image is published, so Compose builds it from this checkout and never tries to
+  # pull it (a pull would fail with "denied"). The release switches this to the published image (docs/releasing.md).
+  image: ${MIRABASE_IMAGE:-mirabase-engine:local}
+  pull_policy: never
+  build:
+    context: .
+    dockerfile: apps/mirabase-engine/Dockerfile
+  volumes:
+    - ./.self-host/certs/ca.crt:/certs/ca.crt:ro
+
+# Docker keeps container output in a file that grows without limit unless it is capped.
+x-logging: &logging
+  driver: local
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    image: ${MIRABASE_PG_IMAGE:-postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_PG_MEMORY:-2g}
+    networks: [data]
+    env_file: .self-host/postgres.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on an empty data directory: creates the owner and runtime roles (neither a superuser nor BYPASSRLS).
+      - ./.self-host/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mirabase"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  qdrant:
+    image: ${MIRABASE_QDRANT_IMAGE:-qdrant/qdrant:v1.12.5@sha256:05fecce7dce45d1254e0468bc037e8210e187fd56fa847688b012293d5f08aae}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_QDRANT_MEMORY:-2g}
+    networks: [data]
+    env_file: .self-host/qdrant.env
+    environment:
+      QDRANT__SERVICE__ENABLE_TLS: "true"
+      QDRANT__TLS__CERT: /certs/public.crt
+      QDRANT__TLS__KEY: /certs/private.key
+    volumes:
+      - qdrant:/qdrant/storage
+      - ./.self-host/certs:/certs:ro
+    healthcheck:
+      # The image has bash but no curl or wget.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  objects:
+    image: ${MIRABASE_S3_IMAGE:-chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_OBJECTS_MEMORY:-1g}
+    networks: [store, edge]
+    # SeaweedFS's master, volume and filer listeners take no credentials, so they listen on the container's loopback
+    # only; the S3 gateway, which checks signatures, is a second process and the only one other containers reach (its
+    # HTTPS port, and its gRPC port 18333, which cannot be bound separately: only the engine, the bucket step and the
+    # proxy share a network with this service).
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        weed server -dir=/data -volume.max=0 -filer -ip=127.0.0.1 -ip.bind=127.0.0.1 &
+        server=$$!
+        weed s3 -ip.bind=0.0.0.0 -port=8333 -filer=127.0.0.1:8888 -cert.file=/certs/public.crt \
+          -key.file=/certs/private.key -config=/etc/seaweedfs/s3.json &
+        gateway=$$!
+        trap 'kill $$server $$gateway 2>/dev/null; wait; exit 0' TERM INT
+        while kill -0 $$server 2>/dev/null && kill -0 $$gateway 2>/dev/null; do sleep 2; done
+        echo "a SeaweedFS process stopped; stopping the container so that it restarts" >&2
+        kill $$server $$gateway 2>/dev/null; wait; exit 1
+    volumes:
+      - objects:/data
+      - ./.self-host/certs:/certs:ro
+      - ./.self-host/s3.json:/etc/seaweedfs/s3.json:ro
+    # Published on loopback for the signed upload and download URLs that clients get
+    # (MIRABASE_OBJECT_STORE_PUBLIC_ENDPOINT in .self-host/engine.env). Requests without a valid signature are refused.
+    ports:
+      - "127.0.0.1:${MIRABASE_OBJECTS_PORT:-8333}:8333"
+    healthcheck:
+      # An anonymous request gets 403 from the TLS listener, which is an answer.
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8333/ 2>&1 | grep -q 403"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  # One-shot: creates the bucket (a signed request; 409 means it already exists).
+  bucket:
+    image: ${MIRABASE_CURL_IMAGE:-curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69}
+    depends_on:
+      objects: { condition: service_healthy }
+    networks: [store]
+    env_file: .self-host/bucket.env
+    volumes:
+      - ./.self-host/certs/ca.crt:/certs/ca.crt:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        # The key goes to curl on standard input: on its command line it would show in the process list.
+        status=$$(printf 'user = "%s:%s"\n' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" | curl -sS -o /dev/null -w '%{http_code}' \
+          --cacert /certs/ca.crt --aws-sigv4 "aws:amz:us-east-1:s3" --config - -X PUT "https://objects:8333/$$S3_BUCKET")
+        case "$$status" in 200|409) echo "bucket $$S3_BUCKET ready" ;; *) echo "creating the bucket returned HTTP $$status" >&2; exit 1 ;; esac
+
+  # One-shot: puts the embedding model into the `models` volume (deploy/embeddings/fetch-model.sh). Pinned by revision
+  # and SHA-256; it tries Hugging Face, then ModelScope, and MIRABASE_EMBED_MODEL_URL in `.env` names a mirror of the
+  # same file instead. It downloads nothing unless the engine's two embedding settings name the `embeddings` service.
+  # It runs as root with a route to the internet, so it gets those two settings alone (.self-host/embed.env, which
+  # `self-host.sh` rewrites from engine.env on every `up` and `models`), not engine.env with every secret of the
+  # deployment.
+  embed-model:
+    image: ${MIRABASE_CURL_IMAGE:-curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69}
+    user: "0"
+    logging: *logging
+    networks: [fetch]
+    env_file: .self-host/embed.env
+    environment:
+      MODEL_FILE: Qwen3-Embedding-0.6B-Q8_0.gguf
+      MODEL_URL: ${MIRABASE_EMBED_MODEL_URL:-}
+      MODEL_SOURCES: >-
+        https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf
+        https://modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/a6804f0dece24ece939f52ffa3316fd650ca1839/Qwen3-Embedding-0.6B-Q8_0.gguf
+      MODEL_SHA256: 06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+      MODEL_BYTES: "639150592"
+    volumes:
+      - models:/models
+      - ./deploy/embeddings/fetch-model.sh:/fetch-model.sh:ro
+    entrypoint: ["/bin/sh", "/fetch-model.sh"]
+
+  # The embedding model, served by llama.cpp on the CPU with an OpenAI-compatible API. Reachable only on this Compose
+  # network. Idle (a few MiB) when the engine is configured for another embedder.
+  embeddings:
+    image: ${MIRABASE_EMBED_IMAGE:-ghcr.io/ggml-org/llama.cpp:server@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_EMBED_MEMORY:-2g}
+    networks: [models]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      embed-model: { condition: service_completed_successfully }
+    volumes:
+      - models:/models:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -e /models/.unused ]; then
+          echo "the bundled embedding model is not used; idle"
+          # Until the settings name this service again: `embed-model` then removes the mark and puts the file here.
+          # This container is not recreated for that (its own configuration did not change), so it has to notice.
+          trap 'exit 0' TERM INT
+          while [ -e /models/.unused ] || [ ! -f /models/Qwen3-Embedding-0.6B-Q8_0.gguf ]; do sleep 2 & wait $$!; done
+          trap - TERM INT
+          echo "the bundled embedding model is used now; starting it"
+        fi
+        exec /app/llama-server --model /models/Qwen3-Embedding-0.6B-Q8_0.gguf --alias qwen3-embedding-0.6b \
+          --embeddings --pooling last --ctx-size 2048 --batch-size 2048 --ubatch-size 2048 --parallel 1 \
+          --host 0.0.0.0 --port 8080
+    healthcheck:
+      # Healthy while idle (the first process is still the shell above), then when the model server answers.
+      test: ["CMD-SHELL", "[ \"$$(cat /proc/1/comm)\" != llama-server ] || curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 60s
+
+  # One-shot: migrations are a separate step and never run at engine startup.
+  migrate:
+    <<: *engine
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: [.self-host/engine.env, .self-host/admin.env]
+    command: ["node", "dist/migrate.js"]
+
+  engine:
+    <<: *engine
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_ENGINE_MEMORY:-4g}
+    networks: [data, models, store, edge]
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # On SIGTERM workers stop claiming and finish running jobs for MIRABASE_WORKER_DRAIN_SECONDS (25 by default); Compose's
+    # own default of 10 seconds would kill them first, and an interrupted job counts as a failed attempt.
+    stop_grace_period: 40s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      bucket: { condition: service_completed_successfully }
+      qdrant: { condition: service_healthy }
+      embeddings: { condition: service_healthy }
+    env_file: .self-host/engine.env
+    # Lets MIRABASE_EMBED_URL and LLM_BASE_URL reach a model server on the host (Ollama, LM Studio) on Linux too; Docker
+    # Desktop has the name already.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${MIRABASE_PORT:-4010}:4010"
+    volumes:
+      - ./.self-host/certs/ca.crt:/certs/ca.crt:ro
+      - storage:/var/lib/mirabase
+    # `/ready`, not `/health`: the TLS proxy starts forwarding only once the engine is migrated and its workers run.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4010/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Not started by `up`: `docker compose run --rm bootstrap --tenant <name> --key-name <name>` creates a tenant and
+  # prints its root key once, as JSON.
+  bootstrap:
+    <<: *engine
+    profiles: ["tools"]
+    networks: [data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    env_file: [.self-host/engine.env, .self-host/admin.env]
+    entrypoint: ["node", "dist/ops/developer-bootstrap-cli.js"]
+
+  # Optional TLS entry point, started by `./scripts/self-host.sh up` when MIRABASE_DOMAIN is set (or
+  # `docker compose --profile tls up -d`). Caddy obtains and renews certificates for both names and forwards the API
+  # name to the engine and the objects name to the object store's S3 port (deploy/caddy/Caddyfile).
+  proxy:
+    image: ${MIRABASE_PROXY_IMAGE:-caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
+    profiles: ["tls"]
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_PROXY_MEMORY:-256m}
+    networks: [edge]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      engine: { condition: service_healthy }
+    environment:
+      MIRABASE_DOMAIN: ${MIRABASE_DOMAIN:-localhost}
+      MIRABASE_OBJECTS_DOMAIN: ${MIRABASE_OBJECTS_DOMAIN:-objects.${MIRABASE_DOMAIN:-localhost}}
+    ports:
+      - "${MIRABASE_HTTP_PORT:-80}:80"
+      - "${MIRABASE_HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy:/data
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.self-host/certs/ca.crt:/certs/ca.crt:ro
+
+networks:
+  # No route out of these three: the databases, the model server, and the engine's path to the object store.
+  data:
+    internal: true
+  models:
+    internal: true
+  store:
+    internal: true
+  # Published ports and outbound calls: the engine, the object store's S3 port and the proxy.
+  edge:
+  # The one-shot model download.
+  fetch:
+
+volumes:
+  caddy:
+  models:
+  pgdata:
+  qdrant:
+  objects:
+  storage:

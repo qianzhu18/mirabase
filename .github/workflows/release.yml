@@ -1,0 +1,758 @@
+# One release, from one tag. Pushing vX.Y.Z (or vX.Y.Z-rc.N) on main runs:
+#
+#   verify     the tagged commit is on main and CI passed on it; the tag names the version in every package;
+#              CHANGELOG.md has the entry
+#
+# then two lines side by side, neither waiting for the other:
+#
+#   image      builds, scans, tries, signs and publishes the engine image for amd64 and arm64 (release-image.yml)
+#   chart      the Helm chart as an OCI artifact, with the release's version, once the image has its tags
+#
+#   notes      drafts the GitHub release from CHANGELOG.md and the merged pull requests (release-notes.yml)
+#   sdk        builds the TypeScript and Python SDKs reproducibly and checks that no published file would change
+#   pypi, npm  publish them with trusted publishing (OIDC): no stored tokens. Each waits for a maintainer's approval
+#              in its environment; both show up together under "Review deployments", with cli-npm (below), which
+#              uses the npm environment too.
+#   go-sdk     tags sdk-go/vX.Y.Z (release-go-sdk.yml)
+#   cli        GoReleaser: CLI archives on the GitHub release, the release published, the Homebrew tap updated
+#   cli-npm-build, cli-npm
+#              the CLI's npm packages (@mirabase/cli and its four platform packages): built without credentials, then
+#              published with trusted publishing in the npm environment, with the version of this tag
+#
+#   integrations         builds the integration packages (integrations/) reproducibly, tests the TypeScript ones
+#                        against the SDK tarball built above (CI tested the Python ones on this commit), and checks
+#                        that no published file would change
+#   integrations-check   installs each package the way its users will, with its framework from PyPI or npm, and
+#                        imports it; a job of its own, because what it downloads is not pinned. Code in a job can
+#                        replace this run's artifacts, so every job that takes the built files checks them against
+#                        the digest of SHA256SUMS that the job that built them gave as an output
+#   pypi-integrations,   publish them with the same trusted publishing, once both SDKs are out: they take the SDK of
+#   npm-integrations     their own version, so they never reach a registry before it. Both wait for the SDK jobs,
+#                        so they ask for approval together; go-sdk and cli do not wait for them.
+#
+# and last, when both lines have ended:
+#
+#   image-notes  adds the image digest and the chart to the release notes
+#
+# Nothing runs until the repository variable MIRABASE_RELEASE is "enabled". The one-time setup (environments and their
+# reviewers, the trusted publishers on PyPI and npm, the first version of a new npm package published by hand,
+# the tap's GitHub App, the visibility of the two packages in the container registry) is in docs/releasing.md.
+#
+# A run that failed halfway can be re-run with "Re-run failed jobs" (not "Re-run all jobs": a build on a newer runner
+# image can give other bytes, and a version already partly published cannot change): files on PyPI or npm with the same bytes
+# are skipped, the notes draft and the Go tag are reused, GoReleaser refuses to replace an uploaded archive, the image
+# gets its tags only after every check and is never tagged twice, and a chart version already in the registry is
+# kept. Anything that would publish different bytes under a published version fails; release a new version instead.
+#
+# Actions are pinned to full commit SHAs (the comment names the tag); Dependabot proposes updates.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: vars.MIRABASE_RELEASE == 'enabled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # reads the result of CI on the tagged commit
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+      pyversion: ${{ steps.versions.outputs.pyversion }}
+      npm_dist_tag: ${{ steps.versions.outputs.npm_dist_tag }}
+      prerelease: ${{ steps.versions.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: The tagged commit is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "$GITHUB_REF_NAME points at a commit that is not on main ($status)" >&2
+            exit 1
+          fi
+      # The release runs only the SDK tests itself; everything else was tested by ci.yml when the commit reached main.
+      - name: CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
+          if [ "${passed:-0}" -lt 1 ]; then
+            echo "ci.yml has no successful run for $GITHUB_SHA; wait for it (or fix it) and re-run this job" >&2
+            exit 1
+          fi
+      - name: The tag names the version in every package
+        id: versions
+        shell: bash # with pipefail: without it the step takes tee's status and a failing guard passes
+        run: python3 -I scripts/publish/guard.py versions --tag "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+
+  notes:
+    needs: verify
+    uses: ./.github/workflows/release-notes.yml
+    permissions:
+      contents: write
+
+  sdk:
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      pypi: ${{ steps.published.outputs.pypi }}
+      npm: ${{ steps.published.outputs.npm }}
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # build-sdk.sh dates the Python files from the last commit that touched sdk-python/
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        # No dependency cache in the job that builds what is published: a cache is written by other workflow runs.
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Pinned Python build tools
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
+          python -m pip install twine==6.2.0
+      - run: pnpm install --frozen-lockfile
+      - name: Test both SDKs
+        run: |
+          pnpm --filter @mirabase/sdk test
+          (cd sdk-python && PYTHONPATH=src python -m unittest discover -s tests)
+      - name: Build (reproducible)
+        env:
+          PYTHON: python
+        run: scripts/publish/build-sdk.sh release
+      # The jobs that take these files from the artifact check them against this digest (see integrations-check).
+      - name: Digest of SHA256SUMS
+        id: sums
+        run: |
+          sums=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)
+          echo "sums=$sums" >>"$GITHUB_OUTPUT"
+          echo "SDK files: SHA-256 of SHA256SUMS \`$sums\`" >>"$GITHUB_STEP_SUMMARY"
+      - name: No published file would change
+        id: published
+        env:
+          SITE_SUMS_URL: ${{ vars.MIRABASE_SITE_SUMS_URL }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash # with pipefail: without it the step takes tee's status and a failing guard passes
+        run: python3 -I scripts/publish/guard.py published --dir release --version "$VERSION" --sums-url "$SITE_SUMS_URL" | tee -a "$GITHUB_OUTPUT"
+      - name: Install the release scanners (pinned, checksum verified)
+        run: |
+          scripts/publish/install-scanners.sh "$RUNNER_TEMP/scanners"
+          echo "$RUNNER_TEMP/scanners" >>"$GITHUB_PATH"
+      - name: Scan the packages for secrets and internal data (blocks the release)
+        env:
+          # Deployment-specific rules (account ids, operator mailboxes, beta tenant names) kept out of the repository.
+          MIRABASE_RELEASE_SCAN_RULES: ${{ secrets.MIRABASE_RELEASE_SCAN_RULES }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          scripts/publish/release-scan.sh --out "$RUNNER_TEMP/scan" \
+            --npm "release/mirabase-sdk-$VERSION.tgz" \
+            --wheel "$(ls release/*.whl)" --sdist "$(ls release/*.tar.gz)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-scan-sdk
+          path: ${{ runner.temp }}/scan/SUMMARY.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sdk-release
+          path: release/
+          if-no-files-found: error
+
+  pypi:
+    needs: [verify, notes, sdk]
+    if: needs.sdk.outputs.pypi == 'publish'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/mirabase/${{ needs.verify.outputs.pyversion }}/
+    permissions:
+      id-token: write # PyPI trusted publishing and the attestations
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          path: release
+      # Another job of this run can replace an artifact (integrations-check runs code it does not pin): the files must
+      # be those the sdk job listed, and SHA256SUMS the one whose digest it gave.
+      - name: The files are the ones the sdk job built
+        env:
+          SUMS: ${{ needs.sdk.outputs.sums }}
+        working-directory: release
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - run: mkdir dist && cp release/*.whl release/*.tar.gz dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          attestations: true
+          # A file already on PyPI was compared byte for byte by the guard; uploading it again is a no-op.
+          skip-existing: true
+
+  npm:
+    needs: [verify, notes, sdk]
+    if: needs.sdk.outputs.npm == 'publish'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@mirabase/sdk/v/${{ needs.verify.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and the provenance statement
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          path: release
+      - name: The files are the ones the sdk job built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.sdk.outputs.sums }}
+        working-directory: release
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      - name: Publish
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIST_TAG: ${{ needs.verify.outputs.npm_dist_tag }}
+        run: npm publish "release/mirabase-sdk-$VERSION.tgz" --provenance --access public --tag "$DIST_TAG"
+
+  integrations:
+    needs: [verify, sdk]
+    runs-on: ubuntu-latest
+    outputs:
+      pypi: ${{ steps.published.outputs.pypi }}
+      npm: ${{ steps.published.outputs.npm }}
+      npm_pending: ${{ steps.published.outputs.npm_pending }}
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # build-integrations.sh dates the Python files from the last commit that touched integrations/python/
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        # No dependency cache in the job that builds what is published: a cache is written by other workflow runs.
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Pinned Python build tools
+        # Only hash-pinned code in this job; twine and the frameworks run in integrations-check.
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r scripts/publish/integrations-build-requirements.txt
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          path: ${{ runner.temp }}/sdk-release
+      - name: The files are the ones the sdk job built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.sdk.outputs.sums }}
+        working-directory: ${{ runner.temp }}/sdk-release
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - name: Build and test against this release's SDK (reproducible)
+        env:
+          PYTHON: python
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: scripts/publish/build-integrations.sh "$RUNNER_TEMP/sdk-release/mirabase-sdk-$VERSION.tgz" release-integrations
+      - name: Digest of SHA256SUMS # (see the sdk job)
+        id: sums
+        run: |
+          sums=$(sha256sum release-integrations/SHA256SUMS | cut -d' ' -f1)
+          echo "sums=$sums" >>"$GITHUB_OUTPUT"
+          echo "Integration packages: SHA-256 of SHA256SUMS \`$sums\`" >>"$GITHUB_STEP_SUMMARY"
+      - name: No published file would change
+        id: published
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash # with pipefail: without it the step takes tee's status and a failing guard passes
+        run: python3 -I scripts/publish/guard.py published --integrations --dir release-integrations --version "$VERSION" | tee -a "$GITHUB_OUTPUT"
+      - name: Install the release scanners (pinned, checksum verified)
+        run: |
+          scripts/publish/install-scanners.sh "$RUNNER_TEMP/scanners"
+          echo "$RUNNER_TEMP/scanners" >>"$GITHUB_PATH"
+      - name: Scan the packages for secrets and internal data (blocks the release)
+        env:
+          MIRABASE_RELEASE_SCAN_RULES: ${{ secrets.MIRABASE_RELEASE_SCAN_RULES }}
+        run: |
+          args=()
+          for file in release-integrations/*.tgz; do args+=(--npm "$file"); done
+          for file in release-integrations/*.whl; do args+=(--wheel "$file"); done
+          for file in release-integrations/*.tar.gz; do args+=(--sdist "$file"); done
+          scripts/publish/release-scan.sh --out "$RUNNER_TEMP/scan" "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-scan-integrations
+          path: ${{ runner.temp }}/scan/SUMMARY.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: integrations-release
+          path: release-integrations/
+          if-no-files-found: error
+
+  integrations-check:
+    needs: [verify, sdk, integrations]
+    runs-on: ubuntu-latest
+    # Installs the built files with their frameworks from PyPI and npm, unpinned, and runs them: a job of its own that
+    # hands nothing on, so none of that code runs where the published files are built. That code could still replace
+    # this run's artifacts; every job that takes them checks them against the digests the building jobs gave.
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          path: ${{ runner.temp }}/sdk-release
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: integrations-release
+          path: ${{ runner.temp }}/integrations-release
+      # Before anything unpinned runs: what is checked is what the publish jobs take.
+      - name: The files are the ones the sdk and integrations jobs built # (see the pypi job)
+        env:
+          SDK_SUMS: ${{ needs.sdk.outputs.sums }}
+          INTEGRATIONS_SUMS: ${{ needs.integrations.outputs.sums }}
+        shell: bash
+        run: |
+          for pair in "sdk-release:$SDK_SUMS" "integrations-release:$INTEGRATIONS_SUMS"; do
+            cd "$RUNNER_TEMP/${pair%%:*}"
+            echo "${pair#*:}  SHA256SUMS" | sha256sum --check --strict -
+            sha256sum --check --strict SHA256SUMS
+            [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "${pair%%:*} holds files SHA256SUMS does not list" >&2; exit 1; }
+          done
+      - name: Install and import every package the way its users will
+        env:
+          PYTHON: python
+        run: scripts/publish/check-integrations.sh "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/integrations-release"
+
+  pypi-integrations:
+    needs: [verify, sdk, integrations, integrations-check, pypi, npm]
+    # pypi and npm are skipped when the SDK files are already published (a re-run: sdk said "skip") and also when
+    # something before them failed; only the first lets the integrations, which require this SDK, go out.
+    if: >-
+      !cancelled() && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
+      && needs.integrations.outputs.pypi == 'publish'
+      && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
+      && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # PyPI trusted publishing and the attestations
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: integrations-release
+          path: release-integrations
+      - name: The files are the ones the integrations job built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.integrations.outputs.sums }}
+        working-directory: release-integrations
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - run: mkdir dist && cp release-integrations/*.whl release-integrations/*.tar.gz dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          attestations: true
+          # A file already on PyPI was compared byte for byte by the guard; uploading it again is a no-op.
+          skip-existing: true
+
+  npm-integrations:
+    needs: [verify, sdk, integrations, integrations-check, pypi, npm]
+    if: >-
+      !cancelled() && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
+      && needs.integrations.outputs.npm == 'publish'
+      && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
+      && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and the provenance statements
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: integrations-release
+          path: release-integrations
+      - name: The files are the ones the integrations job built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.integrations.outputs.sums }}
+        working-directory: release-integrations
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      # The tarballs the guard found missing on npm. Each is looked up again first: on a re-run, or after a first version
+      # was published by hand (docs/releasing.md, One-time setup), it may be out by now; the same bytes are skipped,
+      # other bytes stop the job (a version that is out cannot change).
+      - name: Publish
+        env:
+          PENDING: ${{ needs.integrations.outputs.npm_pending }}
+          DIST_TAG: ${{ needs.verify.outputs.npm_dist_tag }}
+        shell: bash # with pipefail
+        run: |
+          read -ra files <<<"$PENDING"
+          for file in "${files[@]}"; do
+            path="release-integrations/$file"
+            spec=$(tar -xzOf "$path" package/package.json | node -e 'let s = ""; process.stdin.on("data", (c) => (s += c)).on("end", () => { const p = JSON.parse(s); console.log(p.name + "@" + p.version) })')
+            want=$(node -e 'console.log("sha512-" + require("node:crypto").createHash("sha512").update(require("node:fs").readFileSync(process.argv[1])).digest("base64"))' "$path")
+            have=$(npm view "$spec" dist.integrity 2>/dev/null || true)
+            if [ "$have" = "$want" ]; then echo "$spec is already on npm with these bytes"; continue; fi
+            if [ -n "$have" ]; then echo "::error::$spec is already on npm with other bytes; release a new version"; exit 1; fi
+            if ! npm publish "$path" --provenance --access public --tag "$DIST_TAG"; then
+              echo "::error::$spec was not published. If the package is not on npm yet, it has no trusted publisher: publish its first version by hand; if it is, check that its trusted publisher has not expired (docs/releasing.md, One-time setup, step 5). Then re-run the failed jobs."
+              exit 1
+            fi
+          done
+
+  go-sdk:
+    needs: [verify, sdk, pypi, npm]
+    # pypi and npm are skipped when their files are already published (a re-run: sdk said "skip") and also when
+    # something before them failed (notes); only the first lets the release go on without them.
+    if: >-
+      !cancelled() && needs.sdk.result == 'success'
+      && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
+      && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
+    uses: ./.github/workflows/release-go-sdk.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+    permissions:
+      contents: write # pushes the sdk-go/vX.Y.Z tag
+
+  # The CLI's npm packages: built by a job without credentials, then published by one that checks it got exactly those
+  # files. They carry this tag's version, so `npx @mirabase/cli` and the CLI archives of the release are the same
+  # version.
+  cli-npm-build:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    defaults:
+      run:
+        working-directory: clients/mirabase-cli
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: clients/mirabase-cli/go.mod
+          cache: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - run: go mod verify && go test ./...
+      - name: Build and pack (fails on an internal module path)
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: node packaging/npm/build.mjs --version "$VERSION" --strict
+      - run: node --test packaging/npm/test/pack-install.test.mjs
+      - name: Checksums
+        id: sums
+        working-directory: clients/mirabase-cli/packaging/npm/dist
+        run: |
+          sha256sum -- *.tgz >SHA256SUMS
+          echo "sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-npm-release
+          path: |
+            clients/mirabase-cli/packaging/npm/dist/*.tgz
+            clients/mirabase-cli/packaging/npm/dist/SHA256SUMS
+          if-no-files-found: error
+
+  cli-npm:
+    needs: [verify, notes, cli-npm-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@mirabase/cli/v/${{ needs.verify.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and the provenance statement
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: cli-npm-release
+          path: release
+      - name: The files are the ones cli-npm-build built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.cli-npm-build.outputs.sums }}
+        working-directory: release
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      # Platform packages first: the root package's optionalDependencies must resolve the moment it is public. A version
+      # that is already on npm with these bytes (a re-run) is left alone; with other bytes the job stops, because npm
+      # never takes the same version twice and the release would ship files nobody built here.
+      - name: Publish
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIST_TAG: ${{ needs.verify.outputs.npm_dist_tag }}
+        working-directory: release
+        shell: bash # with pipefail
+        run: |
+          for package in cli-darwin-arm64 cli-darwin-x64 cli-linux-arm64 cli-linux-x64 cli; do
+            spec="@mirabase/$package@$VERSION"
+            file="mirabase-$package-$VERSION.tgz"
+            want=$(node -e 'console.log("sha512-" + require("node:crypto").createHash("sha512").update(require("node:fs").readFileSync(process.argv[1])).digest("base64"))' "$file")
+            have=$(npm view "$spec" dist.integrity 2>/dev/null || true)
+            if [ "$have" = "$want" ]; then echo "$spec is already on npm with these bytes; skipped"; continue; fi
+            if [ -n "$have" ]; then echo "::error::$spec is already on npm with other bytes; release a new version"; exit 1; fi
+            npm publish "$file" --provenance --access public --tag "$DIST_TAG"
+          done
+
+  cli:
+    needs: [verify, notes, sdk, go-sdk] # sdk for the digest of its files; go-sdk already waits for it
+    if: ${{ !cancelled() && needs.go-sdk.result == 'success' && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    # Holds the tap App's id and private key; no reviewers needed (the SDK environments already were the approval).
+    environment: homebrew
+    permissions:
+      contents: write # archives on the release, and publishing the release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: clients/mirabase-cli/go.mod
+          cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          # Outside the checkout: GoReleaser refuses to release from a working tree with untracked files.
+          path: ${{ runner.temp }}/sdk-release
+      - name: The files are the ones the sdk job built # (see the pypi job)
+        env:
+          SUMS: ${{ needs.sdk.outputs.sums }}
+        working-directory: ${{ runner.temp }}/sdk-release
+        shell: bash
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict -
+          sha256sum --check --strict SHA256SUMS
+          [ "$(ls -A | sort)" = "$({ awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)" ] || { echo "the artifact holds files SHA256SUMS does not list" >&2; exit 1; }
+      - name: SDK files and their checksums on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          SDK_DIR: ${{ runner.temp }}/sdk-release
+        run: |
+          cd "$SDK_DIR"
+          cp SHA256SUMS "mirabase-sdk_${VERSION}_SHA256SUMS"
+          existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          for file in *.tgz *.whl *.tar.gz "mirabase-sdk_${VERSION}_SHA256SUMS"; do
+            if printf '%s\n' "$existing" | grep -qxF "$(basename "$file")"; then
+              echo "$(basename "$file") is already on the release"
+            else
+              gh release upload "$GITHUB_REF_NAME" "$file"
+            fi
+          done
+      # A token for the tap only, valid for an hour: the App is installed on mirabase/homebrew-tap alone. Without
+      # HOMEBREW_TAP_APP_ID the tap is not set up yet: the release goes out without updating it (--skip=homebrew).
+      - if: vars.HOMEBREW_TAP_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: tap
+        with:
+          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: homebrew-tap
+          permission-contents: write
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          workdir: clients/mirabase-cli
+          args: release --clean ${{ vars.HOMEBREW_TAP_APP_ID == '' && '--skip=homebrew' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ steps.tap.outputs.token }}
+          # The commit also carries sdk-go/vX.Y.Z; name the release tag so GoReleaser never picks that one.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+      - name: Lines for the checksum ledger and the website
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SDK_DIR: ${{ runner.temp }}/sdk-release
+        run: |
+          {
+            echo "### Published files of $VERSION"
+            echo
+            echo "Append the SDK lines to the website's public/sdk/SHA256SUMS (and copy the three files next to it, byte"
+            echo "for byte, from this release), and keep the CLI lines with the release. See docs/releasing.md."
+            echo
+            echo '```'
+            cat "$SDK_DIR/SHA256SUMS"
+            cat "clients/mirabase-cli/dist/mirabase_${VERSION}_SHA256SUMS"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  # The image needs nothing from the packages: it is built from the tagged source alone, so it starts with them.
+  image:
+    needs: verify
+    uses: ./.github/workflows/release-image.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+    secrets:
+      MIRABASE_RELEASE_SCAN_RULES: ${{ secrets.MIRABASE_RELEASE_SCAN_RULES }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+
+  # The chart's default image tag is its appVersion, so it goes out only after that tag exists.
+  chart:
+    needs: [verify, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      CHART: oci://ghcr.io/${{ github.repository_owner }}/charts
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Package the chart with the release's version
+        run: |
+          helm lint deploy/helm/mirabase -f deploy/helm/mirabase/ci/test-values.yaml
+          helm package deploy/helm/mirabase --version "$VERSION" --app-version "$VERSION" --destination "$RUNNER_TEMP/chart"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A chart version already in the registry is kept (a re-run): the archive is not byte-reproducible.
+      - name: Push
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if helm show chart "$CHART/mirabase" --version "$VERSION" >/dev/null 2>&1; then
+            echo "$CHART/mirabase $VERSION is already published; keeping it"
+          else
+            helm push "$RUNNER_TEMP/chart/mirabase-$VERSION.tgz" "$CHART"
+          fi
+          digest=$(helm pull "$CHART/mirabase" --version "$VERSION" --destination "$RUNNER_TEMP/pulled" 2>&1 | sed -n 's/^Digest: *//p')
+          case "$digest" in sha256:*) ;; *) echo "the registry returned no digest for the chart" >&2; exit 1 ;; esac
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - name: Sign the chart
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/$GITHUB_REPOSITORY_OWNER/charts/mirabase@$DIGEST"
+      # Logged out on purpose, like the image: a new package is private until its visibility is changed
+      # (docs/releasing.md, "One-time setup"); then re-run the failed jobs.
+      - name: The chart installs for someone who is not logged in
+        run: |
+          helm registry logout ghcr.io
+          docker logout ghcr.io
+          if ! helm template mirabase "$CHART/mirabase" --version "$VERSION" -f deploy/helm/mirabase/ci/test-values.yaml >rendered.yaml; then
+            echo "::error::$CHART/mirabase cannot be pulled anonymously. Make the package public (docs/releasing.md, One-time setup), then re-run the failed jobs."
+            exit 1
+          fi
+          grep -q "image: ghcr.io/$GITHUB_REPOSITORY_OWNER/mirabase-engine:$VERSION\$" rendered.yaml \
+            || { echo "the published chart does not default to the image of $VERSION" >&2; exit 1; }
+
+  # After both lines, so that it never edits the release while GoReleaser is publishing it. Runs when the image is
+  # out even if a package job failed or is still waiting to be re-run: the draft then already names the image.
+  image-notes:
+    needs: [verify, notes, cli, image, chart]
+    if: ${{ !cancelled() && needs.notes.result == 'success' && needs.image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: The image digest and the chart in the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/mirabase-engine
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          CHART_RESULT: ${{ needs.chart.result }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body >notes.md
+          cp notes.md before.md
+          fence='```'
+          if ! grep -qF "$DIGEST" notes.md; then
+            {
+              printf '\n## Engine image\n\n'
+              printf 'For `linux/amd64` and `linux/arm64`. Deploy by digest:\n\n'
+              printf '%s\n%s:%s@%s\n%s\n\n' "$fence" "$IMAGE" "$VERSION" "$DIGEST" "$fence"
+              printf 'Verify the signature:\n\n'
+              printf '%s\ncosign verify %s@%s \\\n' "$fence" "$IMAGE" "$DIGEST"
+              printf '  --certificate-identity-regexp "^%s/%s/\\.github/workflows/release-image\\.yml@refs/tags/v" \\\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY"
+              printf '  --certificate-oidc-issuer https://token.actions.githubusercontent.com\n'
+              printf 'gh attestation verify oci://%s@%s --repo %s\n%s\n' "$IMAGE" "$DIGEST" "$GITHUB_REPOSITORY" "$fence"
+            } >>notes.md
+          fi
+          if [ "$CHART_RESULT" = success ] && ! grep -qF "charts/mirabase --version $VERSION" notes.md; then
+            printf '\n## Helm chart\n\n%s\nhelm install mirabase oci://ghcr.io/%s/charts/mirabase --version %s -f values.yaml\n%s\n' \
+              "$fence" "$GITHUB_REPOSITORY_OWNER" "$VERSION" "$fence" >>notes.md
+          fi
+          if ! cmp -s notes.md before.md; then gh release edit "$GITHUB_REF_NAME" --notes-file notes.md; fi

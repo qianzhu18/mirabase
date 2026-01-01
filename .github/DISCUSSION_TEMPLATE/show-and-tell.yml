@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you built
+      description: A sentence or two, and a link if it is public.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it uses Mirabase
+      description: SDK, MCP, an integration, a deployment; anything that would help someone do the same.

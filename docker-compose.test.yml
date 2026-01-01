@@ -1,0 +1,74 @@
+# A real Postgres for tests, the same locally and in CI.
+#
+# Not PGlite: it serialises transactions completely, so it cannot verify Postgres's concurrency semantics, and each
+# instance holds about 600 MB, which limits vitest parallelism. A real connection costs about 10 MB.
+#
+# The data is disposable, so these settings are deliberate:
+#   - tmpfs: the data directory is in memory and vanishes with the container.
+#   - fsync, synchronous_commit and full_page_writes are off: crash recovery means nothing for a database rebuilt on
+#     every run, and they are the main cost of a DDL-heavy load.
+#   - max_connections is 400: suites isolate as one schema and one connection each, and the default 100 runs out
+#     under vitest parallelism ("too many clients" looks like a random failure).
+# Do not use this compose file for anything but tests.
+services:
+  postgres:
+    # The official pgvector image is stock Postgres plus the pgvector extension. The tag follows the production platform
+    # (currently PG 17); MIRABASE_TEST_PG_IMAGE overrides it, for instance to reuse a local pg16 image.
+    image: ${MIRABASE_TEST_PG_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_USER: mirabase
+      POSTGRES_PASSWORD: mirabase
+      POSTGRES_DB: mirabase_test
+      # No fsync during initialisation either.
+      POSTGRES_INITDB_ARGS: "--nosync"
+    ports:
+      # Host port 5432 is often taken, so the test database gets its own port: a clash is then a configuration error
+      # rather than a connection to someone else's database, on which migrations would run. Loopback only: the user is a
+      # superuser with a known password.
+      - "127.0.0.1:${MIRABASE_TEST_PG_PORT:-54329}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_connections=400
+      - -c
+      - shared_buffers=512MB
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mirabase -d mirabase_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 40
+
+  # A real Qdrant for tests, for the same reason as Postgres: an adapter that passes only against a hand-written
+  # simulator proves an understanding of Qdrant, not Qdrant. The wire details that matter (whether `is_empty` accepts an
+  # explicit null, 409 or 200 on creating an existing collection, 422 for `limit: 0`, what `must_not: [{has_id: []}]`
+  # degrades to) are not in the documentation.
+  #
+  # Isolation mirrors Postgres's schema per suite: one collection per suite, created and deleted by the suite, so one
+  # instance serves the whole run.
+  qdrant:
+    # The tag is pinned, never latest: a vector database's defaults (HNSW, payload index behaviour) change between
+    # versions.
+    image: ${MIRABASE_TEST_QDRANT_IMAGE:-qdrant/qdrant:v1.12.5}
+    ports:
+      # 6333 is Qdrant's default port and may be in use on the host; the test instance gets its own, so a clash is a
+      # configuration error rather than writes into someone else's collections. Loopback only: it has no API key.
+      - "127.0.0.1:${MIRABASE_TEST_QDRANT_PORT:-63339}:6333"
+    tmpfs:
+      # As with Postgres, the data is disposable and vanishes with the container.
+      - /qdrant/storage
+    healthcheck:
+      # The image has no curl, wget or nc, only bash, so the port is probed through bash's /dev/tcp. Probing the open
+      # port rather than /readyz is enough: suites poll the readiness endpoint themselves, and the healthcheck only
+      # gives `up -d --wait` a condition to converge on.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 1s
+      timeout: 3s
+      retries: 40

@@ -1,0 +1,20 @@
+[project]
+name = "example-core-loop"
+version = "0.0.0"
+description = "The core loop of an application on Mirabase: a file, a conversation, a context pack, a cited answer"
+requires-python = ">=3.11"
+dependencies = ["mirabase"]
+
+[tool.uv]
+package = false
+
+# This checkout's SDK. Outside the repository: pip install /path/to/mirabase/sdk-python
+[tool.uv.sources]
+mirabase = { path = "../../sdk-python", editable = true }
+
+[dependency-groups]
+dev = ["ruff==0.17.5"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

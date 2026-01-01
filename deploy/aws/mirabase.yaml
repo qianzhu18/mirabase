@@ -1,0 +1,981 @@
+# Mirabase on AWS: the engine on ECS Fargate (API and worker services from one image), PostgreSQL on RDS, originals in
+# S3, a load balancer in front. Vectors are searched inside PostgreSQL unless you give it a vector index
+# (VectorIndexUrl), so this stack has no other moving part. Models are endpoints you name: without EmbeddingUrl search
+# ranks by shared words instead of by meaning, and without LlmBaseUrl there are no answers, memories or summaries.
+# See docs/self-hosting.md, "AWS".
+#
+# The stack uses an existing VPC: two public subnets for the load balancer and two private subnets with outbound
+# internet access (a NAT gateway) for the tasks and the database. It creates no network of its own, so deleting it never
+# takes a network with it. Services start at zero tasks; the outputs list the three one-time commands (database roles,
+# migrations, first tenant) to run before you raise ApiDesiredCount and WorkerDesiredCount.
+#
+# Upgrading: never change EngineImage first. The services would start the new version against a database that has not
+# been migrated, the engine refuses to start, and the deployment rolls back. Set MigrateImage to the new image, run
+# Step2Migrate, then set EngineImage (docs/self-hosting.md, "AWS", has the commands).
+#
+#   aws cloudformation deploy --template-file deploy/aws/mirabase.yaml --stack-name mirabase \
+#     --capabilities CAPABILITY_IAM --parameter-overrides VpcId=… PublicSubnetIds=…,… PrivateSubnetIds=…,…
+#
+# Costs while running (us-east-1, on demand, rough): RDS db.t4g.medium about 50 USD a month, two API and one worker
+# Fargate tasks at the default sizes about 90 USD, the load balancer about 20 USD, plus storage and traffic.
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Mirabase engine on ECS Fargate with RDS PostgreSQL and S3 (single tenant, self-hosted).
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Network }
+        Parameters: [VpcId, PublicSubnetIds, PrivateSubnetIds, CertificateArn, AllowedCidr, AccessLogBucket]
+      - Label: { default: Engine }
+        Parameters: [EngineImage, MigrateImage, CpuArchitecture, ApiDesiredCount, WorkerDesiredCount, PublicBaseUrl, VectorIndexUrl, VectorIndexApiKeySecretArn]
+      - Label: { default: Models }
+        Parameters: [EmbeddingUrl, EmbeddingModel, EmbeddingApiKeySecretArn, LlmBaseUrl, LlmModel, LlmProtocol, LlmApiKeySecretArn]
+      - Label: { default: Database }
+        Parameters: [DbInstanceClass, DbAllocatedStorage, DbMultiAz, DatabaseCaVersion]
+      - Label: { default: Originals }
+        Parameters: [UploadAllowedOrigins, DeletedObjectRetentionDays]
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PublicSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two or more public subnets in different zones, for the load balancer.
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two or more private subnets in different zones with outbound internet access, for tasks and the database.
+  CertificateArn:
+    Type: String
+    Default: ""
+    Description: >-
+      ACM certificate for HTTPS. Empty serves plain HTTP on port 80, for evaluation only: API keys and file contents
+      then cross the network unencrypted, so the stack refuses that unless AllowedCidr is narrower than 0.0.0.0/0.
+  AllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: Who may reach the load balancer. Without CertificateArn, give your own address range (such as 203.0.113.7/32).
+  AccessLogBucket:
+    Type: String
+    Default: ""
+    Description: >-
+      Name of an existing S3 bucket for the load balancer's access logs (prefix mirabase). Empty writes none. The
+      bucket's policy must let Elastic Load Balancing of this region write to it.
+  EngineImage:
+    Type: String
+    Default: ghcr.io/mirabase/mirabase-engine:0.11.0
+    Description: >-
+      Engine image of the API and worker services. Pin a digest in production (repository@sha256:…). To upgrade, set
+      MigrateImage first and run Step2Migrate.
+  MigrateImage:
+    Type: String
+    Default: ""
+    Description: >-
+      Image of the migration task only. Empty uses EngineImage. For an upgrade, set it to the new image, run
+      Step2Migrate, then set EngineImage to the same image and clear this.
+  CpuArchitecture:
+    Type: String
+    Default: ARM64
+    AllowedValues: [ARM64, X86_64]
+  ApiDesiredCount:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Raise to 2 after the one-time commands in the outputs have run.
+  WorkerDesiredCount:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Raise to 1 or more after the one-time commands in the outputs have run.
+  PublicBaseUrl:
+    Type: String
+    Default: ""
+    Description: The URL clients use, such as https://kb.example.com. Empty uses the load balancer's DNS name.
+  VectorIndexUrl:
+    Type: String
+    Default: ""
+    Description: >-
+      URL of a vector index (Qdrant) for large collections. Empty runs exact semantic search inside PostgreSQL, which
+      suits up to about 50,000 chunks per query scope.
+  VectorIndexApiKeySecretArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:.+$'
+    Description: >-
+      ARN of a Secrets Manager secret whose value is the vector index API key. Required with VectorIndexUrl: the engine
+      refuses to start against a vector index without a key.
+  EmbeddingUrl:
+    Type: String
+    Default: ""
+    Description: >-
+      Base URL of an OpenAI-compatible embeddings endpoint, such as https://api.openai.com/v1. Empty: search ranks by
+      shared words, not by meaning. The engine asks for 1024 dimensions. Choose it before you load data: after a change
+      the workers embed everything again.
+  EmbeddingModel:
+    Type: String
+    Default: ""
+    Description: The embedding model at EmbeddingUrl, such as text-embedding-3-small. Required with EmbeddingUrl.
+  EmbeddingApiKeySecretArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:.+$'
+    Description: ARN of a Secrets Manager secret whose value is the API key of EmbeddingUrl, if it needs one.
+  LlmBaseUrl:
+    Type: String
+    Default: ""
+    Description: >-
+      Base URL of the chat model for answers with citations, memories and summaries, such as https://api.openai.com/v1.
+      Empty: answers return 503 answer_not_configured and no memories are made; files, versions and search still work.
+  LlmModel:
+    Type: String
+    Default: ""
+    Description: The chat model at LlmBaseUrl. Required with LlmBaseUrl.
+  LlmProtocol:
+    Type: String
+    Default: openai
+    AllowedValues: [openai, anthropic, gemini]
+    Description: The API LlmBaseUrl speaks.
+  LlmApiKeySecretArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:.+$'
+    Description: ARN of a Secrets Manager secret whose value is the API key of LlmBaseUrl, if it needs one.
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.medium
+  DbAllocatedStorage:
+    Type: Number
+    Default: 50
+    MinValue: 20
+  DbMultiAz:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  UploadAllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "*"
+    Description: >-
+      Web origins whose pages may upload to and download from the bucket with signed URLs (CORS), such as
+      https://app.example.com. Only browsers use this; "*" allows any page that holds a signed URL.
+  DeletedObjectRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: >-
+      The bucket is versioned, so a deleted or replaced original stays as a noncurrent version. After this many days it
+      is removed for good. Until then it can be restored together with a database backup of the same age.
+  DatabaseCaVersion:
+    Type: String
+    Default: "1"
+    Description: >-
+      Change to any other value to fetch the RDS certificate bundle of this region again (after AWS announces a new
+      certificate authority for RDS). Tasks read the bundle when they start.
+
+Conditions:
+  HasCertificate: !Not [!Equals [!Ref CertificateArn, ""]]
+  HasPublicBaseUrl: !Not [!Equals [!Ref PublicBaseUrl, ""]]
+  HasVectorIndex: !Not [!Equals [!Ref VectorIndexUrl, ""]]
+  HasVectorIndexKey: !Not [!Equals [!Ref VectorIndexApiKeySecretArn, ""]]
+  HasMigrateImage: !Not [!Equals [!Ref MigrateImage, ""]]
+  HasAccessLogBucket: !Not [!Equals [!Ref AccessLogBucket, ""]]
+  HasEmbedding: !Not [!Equals [!Ref EmbeddingUrl, ""]]
+  HasEmbeddingKey: !Not [!Equals [!Ref EmbeddingApiKeySecretArn, ""]]
+  HasLlm: !Not [!Equals [!Ref LlmBaseUrl, ""]]
+  HasLlmKey: !Not [!Equals [!Ref LlmApiKeySecretArn, ""]]
+
+Rules:
+  VectorIndexNeedsKey:
+    RuleCondition: !Not [!Equals [!Ref VectorIndexUrl, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref VectorIndexApiKeySecretArn, ""]]
+        AssertDescription: VectorIndexUrl needs VectorIndexApiKeySecretArn (the vector index API key).
+  EmbeddingNeedsModel:
+    RuleCondition: !Not [!Equals [!Ref EmbeddingUrl, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref EmbeddingModel, ""]]
+        AssertDescription: EmbeddingUrl needs EmbeddingModel.
+  LlmNeedsModel:
+    RuleCondition: !Not [!Equals [!Ref LlmBaseUrl, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref LlmModel, ""]]
+        AssertDescription: LlmBaseUrl needs LlmModel.
+  PlainHttpNeedsNarrowCidr:
+    RuleCondition: !Equals [!Ref CertificateArn, ""]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref AllowedCidr, 0.0.0.0/0]]
+        AssertDescription: >-
+          Without CertificateArn the API is plain HTTP. Give CertificateArn, or limit AllowedCidr to your own address
+          range (not 0.0.0.0/0).
+
+Resources:
+  # ---- Storage ---------------------------------------------------------------------------------------------------
+  ObjectBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: { Status: Enabled }
+      # Versioning protects against mistakes, but a purge must end: noncurrent versions (what a delete leaves behind)
+      # go after DeletedObjectRetentionDays, with their delete markers and any upload that was never completed.
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-deleted-originals
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: !Ref DeletedObjectRetentionDays }
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      # Browsers upload large files straight to the bucket with signed URLs.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, GET]
+            AllowedOrigins: !Ref UploadAllowedOrigins
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 3600
+
+  ObjectBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ObjectBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt ObjectBucket.Arn, !Sub "${ObjectBucket.Arn}/*"]
+            Condition: { Bool: { aws:SecureTransport: "false" } }
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Mirabase database
+      SubnetIds: !Ref PrivateSubnetIds
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: "17.7"
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: !Ref DbAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: !Ref DbMultiAz
+      DBName: mirabase
+      MasterUsername: mirabase_admin
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      DeletionProtection: true
+      CopyTagsToSnapshot: true
+      EnablePerformanceInsights: true
+
+  # Generated once; changing them later orphans stored objects (the object key secret derives object names).
+  GeneratedSecrets:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase role passwords and engine secrets
+      GenerateSecretString:
+        SecretStringTemplate: '{"user":"mirabase"}'
+        GenerateStringKey: OWNER_PASSWORD
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  EngineSecrets:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase engine keys
+      GenerateSecretString:
+        SecretStringTemplate: '{"user":"mirabase"}'
+        GenerateStringKey: RUNTIME_PASSWORD
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  # Three independent values: the operator key travels (a metrics scraper sends it), the other two never leave the
+  # tasks, so knowing one must not give the others.
+  OperatorKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase operator key (/metrics)
+      GenerateSecretString:
+        SecretStringTemplate: '{"user":"mirabase"}'
+        GenerateStringKey: KEY
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  ObjectKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase object-store key secret (derives object names; never change it)
+      GenerateSecretString:
+        SecretStringTemplate: '{"user":"mirabase"}'
+        GenerateStringKey: KEY
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  MemoryKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase account-memory key secret (never change it)
+      GenerateSecretString:
+        SecretStringTemplate: '{"user":"mirabase"}'
+        GenerateStringKey: KEY
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  # The root API key of the first tenant. The Step3OpenTenant task writes it here; it never goes to a log.
+  RootKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase root API key of the first tenant (written once by the Step3OpenTenant task)
+      SecretString: not issued yet
+
+  # The certificate bundle of RDS in this region (public certificates, a few kilobytes). Fetched once, when the stack is
+  # created (and again when DatabaseCaVersion changes), by the function below; every task gets it from here as
+  # RDS_CA_PEM and writes it to a file before it starts, so no task start depends on a download.
+  DatabaseCaSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: RDS certificate bundle of this region (public certificates), read by the Mirabase tasks
+      SecretString: pending
+
+  DatabaseCaFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: write-bundle
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource: !Ref DatabaseCaSecret
+
+  DatabaseCaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Copies the RDS certificate bundle of this region into Secrets Manager (Mirabase stack)
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt DatabaseCaFunctionRole.Arn
+      Code:
+        ZipFile: |
+          import urllib.request
+          import boto3
+          import cfnresponse
+
+          def handler(event, context):
+              try:
+                  if event["RequestType"] != "Delete":
+                      properties = event["ResourceProperties"]
+                      url = properties["Url"]
+                      if not url.startswith("https://"):
+                          raise ValueError("the bundle URL must be https")
+                      with urllib.request.urlopen(url, timeout=30) as response:
+                          bundle = response.read().decode("ascii")
+                      if bundle.count("-----BEGIN CERTIFICATE-----") == 0 or len(bundle) > 60000:
+                          raise ValueError("the response is not a certificate bundle that fits in a secret")
+                      boto3.client("secretsmanager").put_secret_value(SecretId=properties["SecretId"], SecretString=bundle)
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "mirabase-database-ca")
+              except Exception as error:
+                  print(f"failed: {error}")
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, "mirabase-database-ca", reason=str(error))
+
+  DatabaseCa:
+    Type: Custom::DatabaseCa
+    Properties:
+      ServiceToken: !GetAtt DatabaseCaFunction.Arn
+      ServiceTimeout: 120
+      Url: !Sub "https://truststore.pki.rds.amazonaws.com/${AWS::Region}/${AWS::Region}-bundle.pem"
+      SecretId: !Ref DatabaseCaSecret
+      Version: !Ref DatabaseCaVersion
+
+  # Connection strings, composed from the generated passwords and the database endpoint. Two secrets, so that the API
+  # and worker tasks (and their execution role) never see the owner role. The database certificate is verified against
+  # the RDS certificate bundle in DatabaseCaSecret (NODE_EXTRA_CA_CERTS, PGSSLROOTCERT).
+  RuntimeSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase runtime connection string and engine keys (API and worker tasks)
+      SecretString: !Sub
+        - >-
+          {"MIRABASE_DATABASE_URL":"postgres://mirabase_runtime:${Runtime}@${Host}:${Port}/mirabase?sslmode=verify-full",
+          "MIRABASE_API_KEY":"op-${OperatorKey}",
+          "MIRABASE_OBJECT_STORE_KEY_SECRET":"obj-${ObjectKey}",
+          "MIRABASE_ACCOUNT_MEMORY_KEY_SECRET":"mem-${MemoryKey}"}
+        - Host: !GetAtt Database.Endpoint.Address
+          Port: !GetAtt Database.Endpoint.Port
+          Runtime: !Sub "{{resolve:secretsmanager:${EngineSecrets}:SecretString:RUNTIME_PASSWORD}}"
+          OperatorKey: !Sub "{{resolve:secretsmanager:${OperatorKeySecret}:SecretString:KEY}}"
+          ObjectKey: !Sub "{{resolve:secretsmanager:${ObjectKeySecret}:SecretString:KEY}}"
+          MemoryKey: !Sub "{{resolve:secretsmanager:${MemoryKeySecret}:SecretString:KEY}}"
+
+  AdminSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Mirabase owner connection strings (one-time tasks only)
+      SecretString: !Sub
+        - >-
+          {"MIRABASE_MIGRATION_DATABASE_URL":"postgres://mirabase_owner:${Owner}@${Host}:${Port}/mirabase?sslmode=verify-full",
+          "MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL":"postgres://mirabase_owner:${Owner}@${Host}:${Port}/mirabase?sslmode=verify-full"}
+        - Host: !GetAtt Database.Endpoint.Address
+          Port: !GetAtt Database.Endpoint.Port
+          Owner: !Sub "{{resolve:secretsmanager:${GeneratedSecrets}:SecretString:OWNER_PASSWORD}}"
+
+  # ---- Network ---------------------------------------------------------------------------------------------------
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Mirabase load balancer
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - !If
+          - HasCertificate
+          - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref AllowedCidr }
+          - !Ref AWS::NoValue
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr }
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Mirabase tasks
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 4010, ToPort: 4010, SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup }
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Mirabase database
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref TaskSecurityGroup }
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Subnets: !Ref PublicSubnetIds
+      SecurityGroups: [!Ref LoadBalancerSecurityGroup]
+      LoadBalancerAttributes:
+        - { Key: idle_timeout.timeout_seconds, Value: "120" }
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: "true" }
+        - { Key: access_logs.s3.enabled, Value: !If [HasAccessLogBucket, "true", "false"] }
+        - !If [HasAccessLogBucket, { Key: access_logs.s3.bucket, Value: !Ref AccessLogBucket }, !Ref AWS::NoValue]
+        - !If [HasAccessLogBucket, { Key: access_logs.s3.prefix, Value: mirabase }, !Ref AWS::NoValue]
+
+  ApiTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      Port: 4010
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /ready
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: HasCertificate
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ApiTargetGroup }]
+
+  # Port 80 forwards when there is no certificate (evaluation, and only for a narrow AllowedCidr: see Rules) and
+  # redirects to HTTPS when there is one.
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - !If
+          - HasCertificate
+          - Type: redirect
+            RedirectConfig: { Protocol: HTTPS, Port: "443", StatusCode: HTTP_301 }
+          - Type: forward
+            TargetGroupArn: !Ref ApiTargetGroup
+
+  # ---- Engine ----------------------------------------------------------------------------------------------------
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+
+  # The one-time tasks (roles, migrations, first tenant) read the owner and administrator passwords; the API and worker
+  # tasks get a role that reads only the runtime secret.
+  AdminExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: read-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref RuntimeSecret
+                  - !Ref AdminSecret
+                  - !Ref GeneratedSecrets
+                  - !Ref EngineSecrets
+                  - !Ref DatabaseCaSecret
+                  - !GetAtt Database.MasterUserSecret.SecretArn
+
+  RuntimeExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: read-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref RuntimeSecret
+                  - !Ref DatabaseCaSecret
+                  - !If [HasVectorIndexKey, !Ref VectorIndexApiKeySecretArn, !Ref AWS::NoValue]
+                  - !If [HasEmbeddingKey, !Ref EmbeddingApiKeySecretArn, !Ref AWS::NoValue]
+                  - !If [HasLlmKey, !Ref LlmApiKeySecretArn, !Ref AWS::NoValue]
+
+  EngineTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: objects
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+                Resource: !Sub "${ObjectBucket.Arn}/*"
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt ObjectBucket.Arn
+
+  # Only the first-tenant task has this role: it may write the root key into its secret and nothing else.
+  BootstrapTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: write-root-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource: !Ref RootKeySecret
+
+  # One-time: creates the owner and runtime roles (neither a superuser nor BYPASSRLS). Uses the official PostgreSQL
+  # image for psql; the engine image has no database client.
+  DbInitTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "256"
+      Memory: "512"
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt AdminExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: db-init
+          # Pinned by digest: this container receives the database administrator's password.
+          Image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          Essential: true
+          EntryPoint: ["/bin/sh", "-c"]
+          Command:
+            - |
+              set -eu
+              printf '%s\n' "$RDS_CA_PEM" > /tmp/rds-ca.pem
+              psql -v ON_ERROR_STOP=1 -v owner_password="$OWNER_PASSWORD" -v runtime_password="$RUNTIME_PASSWORD" <<'SQL'
+              SELECT 'CREATE ROLE mirabase_owner' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mirabase_owner') \gexec
+              SELECT 'CREATE ROLE mirabase_runtime' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mirabase_runtime') \gexec
+              ALTER ROLE mirabase_owner LOGIN PASSWORD :'owner_password' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+              ALTER ROLE mirabase_runtime LOGIN PASSWORD :'runtime_password' NOSUPERUSER NOBYPASSRLS;
+              GRANT mirabase_owner TO CURRENT_USER;
+              CREATE SCHEMA IF NOT EXISTS extensions;
+              CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA extensions;
+              GRANT USAGE ON SCHEMA extensions TO mirabase_owner, mirabase_runtime;
+              ALTER ROLE mirabase_owner SET search_path = public, extensions;
+              ALTER ROLE mirabase_runtime SET search_path = public, extensions;
+              GRANT CONNECT ON DATABASE mirabase TO mirabase_owner, mirabase_runtime;
+              ALTER SCHEMA public OWNER TO mirabase_owner;
+              SQL
+          Environment:
+            - { Name: PGHOST, Value: !GetAtt Database.Endpoint.Address }
+            - { Name: PGPORT, Value: !GetAtt Database.Endpoint.Port }
+            - { Name: PGDATABASE, Value: mirabase }
+            - { Name: PGUSER, Value: mirabase_admin }
+            - { Name: PGSSLMODE, Value: verify-full }
+            - { Name: PGSSLROOTCERT, Value: /tmp/rds-ca.pem }
+          Secrets:
+            - { Name: PGPASSWORD, ValueFrom: !Sub "${Database.MasterUserSecret.SecretArn}:password::" }
+            - { Name: OWNER_PASSWORD, ValueFrom: !Sub "${GeneratedSecrets}:OWNER_PASSWORD::" }
+            - { Name: RUNTIME_PASSWORD, ValueFrom: !Sub "${EngineSecrets}:RUNTIME_PASSWORD::" }
+            - { Name: RDS_CA_PEM, ValueFrom: !Ref DatabaseCaSecret }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: db-init }
+
+  MigrateTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "512"
+      Memory: "1024"
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt AdminExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: engine
+          Image: !If [HasMigrateImage, !Ref MigrateImage, !Ref EngineImage]
+          Essential: true
+          EntryPoint: ["/bin/sh", "-c"]
+          # MIGRATE_ENTRY=dist/migrate-rolling.js (a run-task override) migrates while the previous version keeps
+          # running; it refuses, and changes nothing, unless every pending migration is marked compatible.
+          Command: ["printf '%s\\n' \"$RDS_CA_PEM\" > /tmp/rds-ca.pem && exec node \"${MIGRATE_ENTRY:-dist/migrate.js}\""]
+          Environment:
+            - { Name: NODE_EXTRA_CA_CERTS, Value: /tmp/rds-ca.pem }
+          Secrets:
+            - { Name: RDS_CA_PEM, ValueFrom: !Ref DatabaseCaSecret }
+            - { Name: MIRABASE_MIGRATION_DATABASE_URL, ValueFrom: !Sub "${AdminSecret}:MIRABASE_MIGRATION_DATABASE_URL::" }
+            - { Name: MIRABASE_DATABASE_URL, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_DATABASE_URL::" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: migrate }
+
+  BootstrapTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "256"
+      Memory: "512"
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt AdminExecutionRole.Arn
+      TaskRoleArn: !GetAtt BootstrapTaskRole.Arn
+      # The command prints the root key once, on stdout. Stdout goes to a file on a volume that lives as long as the
+      # task, never to the log; the second container stores that file in RootKeySecret. A run that issues no key (the
+      # tenant is already open) fails before the second container starts, so a stored key is never overwritten.
+      # BOOTSTRAP_ARGS=--recover (a run-task override) issues a new key for the tenant's administrator instead.
+      Volumes: [{ Name: out }]
+      ContainerDefinitions:
+        - Name: engine
+          Image: !Ref EngineImage
+          Essential: false
+          # Root inside the container, to write to the task volume; the command only talks to the database.
+          User: "0"
+          EntryPoint: ["/bin/sh", "-c"]
+          Command:
+            - >-
+              umask 077 && printf '%s\n' "$RDS_CA_PEM" > /tmp/rds-ca.pem
+              && node dist/ops/developer-bootstrap-cli.js --tenant default --key-name admin ${BOOTSTRAP_ARGS:-} > /out/root-key.json
+              && { grep -q '"token"' /out/root-key.json || { echo "no key was issued; the stored key is unchanged" >&2; exit 1; }; }
+          Environment:
+            - { Name: MIRABASE_DEVELOPER_API, Value: "on" }
+            - { Name: NODE_EXTRA_CA_CERTS, Value: /tmp/rds-ca.pem }
+          Secrets:
+            - { Name: MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL, ValueFrom: !Sub "${AdminSecret}:MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL::" }
+            - { Name: RDS_CA_PEM, ValueFrom: !Ref DatabaseCaSecret }
+          MountPoints: [{ SourceVolume: out, ContainerPath: /out }]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: bootstrap }
+        - Name: store-key
+          Image: public.ecr.aws/aws-cli/aws-cli:2.43.3@sha256:60216609894490414bd7b7e59738bd5fccbc885d131dd2d862c704766307c25d
+          Essential: true
+          DependsOn: [{ ContainerName: engine, Condition: SUCCESS }]
+          Command:
+            - secretsmanager
+            - put-secret-value
+            - --region
+            - !Ref AWS::Region
+            - --secret-id
+            - !Ref RootKeySecret
+            - --secret-string
+            - file:///out/root-key.json
+            - --query
+            - VersionId
+            - --output
+            - text
+          MountPoints: [{ SourceVolume: out, ContainerPath: /out, ReadOnly: true }]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: bootstrap }
+
+  ApiTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt RuntimeExecutionRole.Arn
+      TaskRoleArn: !GetAtt EngineTaskRole.Arn
+      ContainerDefinitions:
+        - Name: engine
+          Image: !Ref EngineImage
+          Essential: true
+          EntryPoint: ["/bin/sh", "-c"]
+          Command: ["printf '%s\\n' \"$RDS_CA_PEM\" > /tmp/rds-ca.pem && exec node dist/developer-server.js"]
+          PortMappings: [{ ContainerPort: 4010, Protocol: tcp }]
+          Environment:
+            - { Name: NODE_EXTRA_CA_CERTS, Value: /tmp/rds-ca.pem }
+            - { Name: MIRABASE_ROLE, Value: "ingest,retriever" }
+            - { Name: MIRABASE_DEVELOPER_API, Value: "on" }
+            - { Name: MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_SHARED_LIMITS, Value: "on" }
+            - { Name: MIRABASE_HTTP_DRAIN_SECONDS, Value: "10" }
+            - { Name: MIRABASE_DB_POOL_SIZE, Value: "12" }
+            - Name: MIRABASE_PUBLIC_BASE_URL
+              Value: !If
+                - HasPublicBaseUrl
+                - !Ref PublicBaseUrl
+                - !If [HasCertificate, !Sub "https://${LoadBalancer.DNSName}", !Sub "http://${LoadBalancer.DNSName}"]
+            - { Name: MIRABASE_OBJECT_STORE_DRIVER, Value: s3 }
+            - { Name: MIRABASE_OBJECT_STORE_REGION, Value: !Ref AWS::Region }
+            - { Name: MIRABASE_OBJECT_STORE_BUCKET, Value: !Ref ObjectBucket }
+            - { Name: MIRABASE_CAPTURE_ORIGIN_STORE, Value: object }
+            - { Name: MIRABASE_SEARCH_PROJECTION_STORE, Value: !If [HasVectorIndex, qdrant, pg] }
+            - { Name: MIRABASE_PG_DENSE_SEARCH, Value: !If [HasVectorIndex, "off", "on"] }
+            - { Name: MIRABASE_QDRANT_URL, Value: !Ref VectorIndexUrl }
+            - { Name: MIRABASE_QDRANT_COLLECTION, Value: mirabase }
+            - { Name: MIRABASE_QDRANT_CENTROID_COLLECTION, Value: mirabase_centroid }
+            - { Name: MIRABASE_EMBEDDING, Value: !If [HasEmbedding, openai, hash] }
+            - !If [HasEmbedding, { Name: MIRABASE_EMBED_URL, Value: !Ref EmbeddingUrl }, !Ref AWS::NoValue]
+            - !If [HasEmbedding, { Name: MIRABASE_EMBED_MODEL, Value: !Ref EmbeddingModel }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_BASE_URL, Value: !Ref LlmBaseUrl }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_MODEL, Value: !Ref LlmModel }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_PROTOCOL, Value: !Ref LlmProtocol }, !Ref AWS::NoValue]
+            - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_INTERVAL_SECONDS, Value: "3600" }
+            - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE, Value: "100" }
+            - { Name: MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE, Value: "100" }
+          Secrets:
+            - { Name: RDS_CA_PEM, ValueFrom: !Ref DatabaseCaSecret }
+            - { Name: MIRABASE_DATABASE_URL, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_DATABASE_URL::" }
+            - { Name: MIRABASE_JOB_NOTIFY_DATABASE_URL, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_DATABASE_URL::" }
+            - { Name: MIRABASE_API_KEY, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_API_KEY::" }
+            - { Name: MIRABASE_OBJECT_STORE_KEY_SECRET, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_OBJECT_STORE_KEY_SECRET::" }
+            - { Name: MIRABASE_ACCOUNT_MEMORY_KEY_SECRET, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_ACCOUNT_MEMORY_KEY_SECRET::" }
+            - !If
+              - HasVectorIndex
+              - { Name: MIRABASE_QDRANT_API_KEY, ValueFrom: !Ref VectorIndexApiKeySecretArn }
+              - !Ref AWS::NoValue
+            - !If [HasEmbeddingKey, { Name: MIRABASE_EMBED_API_KEY, ValueFrom: !Ref EmbeddingApiKeySecretArn }, !Ref AWS::NoValue]
+            - !If [HasLlmKey, { Name: LLM_API_KEY, ValueFrom: !Ref LlmApiKeySecretArn }, !Ref AWS::NoValue]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: api }
+
+  WorkerTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "2048"
+      Memory: "4096"
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt RuntimeExecutionRole.Arn
+      TaskRoleArn: !GetAtt EngineTaskRole.Arn
+      ContainerDefinitions:
+        - Name: engine
+          Image: !Ref EngineImage
+          Essential: true
+          EntryPoint: ["/bin/sh", "-c"]
+          Command: ["printf '%s\\n' \"$RDS_CA_PEM\" > /tmp/rds-ca.pem && exec node dist/developer-server.js"]
+          StopTimeout: 90
+          # A worker takes no traffic, so no load balancer checks it: without this a worker whose process hangs stays
+          # "running" forever. /health is the liveness probe it serves on its own port.
+          HealthCheck:
+            Command: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4010/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 120
+          Environment:
+            - { Name: NODE_EXTRA_CA_CERTS, Value: /tmp/rds-ca.pem }
+            - { Name: MIRABASE_ROLE, Value: worker }
+            - { Name: MIRABASE_DEVELOPER_API, Value: "on" }
+            - { Name: MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH, Value: "0" }
+            - { Name: MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH, Value: "0" }
+            - { Name: MIRABASE_WORKERS, Value: "4" }
+            - { Name: MIRABASE_DB_POOL_SIZE, Value: "16" }
+            - { Name: MIRABASE_WORKER_DRAIN_SECONDS, Value: "60" }
+            - { Name: MIRABASE_OBJECT_STORE_DRIVER, Value: s3 }
+            - { Name: MIRABASE_OBJECT_STORE_REGION, Value: !Ref AWS::Region }
+            - { Name: MIRABASE_OBJECT_STORE_BUCKET, Value: !Ref ObjectBucket }
+            - { Name: MIRABASE_CAPTURE_ORIGIN_STORE, Value: object }
+            - { Name: MIRABASE_SEARCH_PROJECTION_STORE, Value: !If [HasVectorIndex, qdrant, pg] }
+            - { Name: MIRABASE_PG_DENSE_SEARCH, Value: !If [HasVectorIndex, "off", "on"] }
+            - { Name: MIRABASE_QDRANT_URL, Value: !Ref VectorIndexUrl }
+            - { Name: MIRABASE_QDRANT_COLLECTION, Value: mirabase }
+            - { Name: MIRABASE_QDRANT_CENTROID_COLLECTION, Value: mirabase_centroid }
+            - { Name: MIRABASE_EMBEDDING, Value: !If [HasEmbedding, openai, hash] }
+            - !If [HasEmbedding, { Name: MIRABASE_EMBED_URL, Value: !Ref EmbeddingUrl }, !Ref AWS::NoValue]
+            - !If [HasEmbedding, { Name: MIRABASE_EMBED_MODEL, Value: !Ref EmbeddingModel }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_BASE_URL, Value: !Ref LlmBaseUrl }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_MODEL, Value: !Ref LlmModel }, !Ref AWS::NoValue]
+            - !If [HasLlm, { Name: LLM_PROTOCOL, Value: !Ref LlmProtocol }, !Ref AWS::NoValue]
+            - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_INTERVAL_SECONDS, Value: "3600" }
+            - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE, Value: "100" }
+            - { Name: MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE, Value: "100" }
+          Secrets:
+            - { Name: RDS_CA_PEM, ValueFrom: !Ref DatabaseCaSecret }
+            - { Name: MIRABASE_DATABASE_URL, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_DATABASE_URL::" }
+            - { Name: MIRABASE_JOB_NOTIFY_DATABASE_URL, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_DATABASE_URL::" }
+            - { Name: MIRABASE_API_KEY, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_API_KEY::" }
+            - { Name: MIRABASE_OBJECT_STORE_KEY_SECRET, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_OBJECT_STORE_KEY_SECRET::" }
+            - { Name: MIRABASE_ACCOUNT_MEMORY_KEY_SECRET, ValueFrom: !Sub "${RuntimeSecret}:MIRABASE_ACCOUNT_MEMORY_KEY_SECRET::" }
+            - !If
+              - HasVectorIndex
+              - { Name: MIRABASE_QDRANT_API_KEY, ValueFrom: !Ref VectorIndexApiKeySecretArn }
+              - !Ref AWS::NoValue
+            - !If [HasEmbeddingKey, { Name: MIRABASE_EMBED_API_KEY, ValueFrom: !Ref EmbeddingApiKeySecretArn }, !Ref AWS::NoValue]
+            - !If [HasLlmKey, { Name: LLM_API_KEY, ValueFrom: !Ref LlmApiKeySecretArn }, !Ref AWS::NoValue]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: worker }
+
+  ApiService:
+    Type: AWS::ECS::Service
+    DependsOn: [HttpListener, DatabaseCa]
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref ApiTask
+      DesiredCount: !Ref ApiDesiredCount
+      LaunchType: FARGATE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!Ref TaskSecurityGroup]
+          AssignPublicIp: DISABLED
+      LoadBalancers:
+        - { ContainerName: engine, ContainerPort: 4010, TargetGroupArn: !Ref ApiTargetGroup }
+
+  WorkerService:
+    Type: AWS::ECS::Service
+    DependsOn: [DatabaseCa]
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref WorkerTask
+      DesiredCount: !Ref WorkerDesiredCount
+      LaunchType: FARGATE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!Ref TaskSecurityGroup]
+          AssignPublicIp: DISABLED
+
+Outputs:
+  ApiUrl:
+    Value: !If
+      - HasPublicBaseUrl
+      - !Ref PublicBaseUrl
+      - !If [HasCertificate, !Sub "https://${LoadBalancer.DNSName}", !Sub "http://${LoadBalancer.DNSName}"]
+  Bucket:
+    Value: !Ref ObjectBucket
+  Cluster:
+    Value: !Ref Cluster
+  LogGroup:
+    Description: Task logs. They never hold the root key.
+    Value: !Ref LogGroup
+  RootKeySecret:
+    Description: >-
+      Secrets Manager secret that holds the first tenant's root API key after Step3OpenTenant
+      (aws secretsmanager get-secret-value --secret-id <this> --query SecretString --output text).
+    Value: !Ref RootKeySecret
+  Database:
+    Description: The RDS instance (deletion protection on; deleting the stack leaves a final snapshot).
+    Value: !Ref Database
+  Step1CreateDatabaseRoles:
+    Description: Run once, then wait for it to stop with exit code 0.
+    Value: !Sub
+      - >-
+        aws ecs run-task --cluster ${Cluster} --launch-type FARGATE --task-definition ${DbInitTask}
+        --network-configuration "awsvpcConfiguration={subnets=[${Subnets}],securityGroups=[${TaskSecurityGroup}]}"
+      - Subnets: !Join [",", !Ref PrivateSubnetIds]
+  Step2Migrate:
+    Description: >-
+      Run before the first start and before every upgrade (read CHANGELOG.md first). For an upgrade, set MigrateImage
+      to the new image before you run it, and change EngineImage only afterwards.
+    Value: !Sub
+      - >-
+        aws ecs run-task --cluster ${Cluster} --launch-type FARGATE --task-definition ${MigrateTask}
+        --network-configuration "awsvpcConfiguration={subnets=[${Subnets}],securityGroups=[${TaskSecurityGroup}]}"
+      - Subnets: !Join [",", !Ref PrivateSubnetIds]
+  Step3OpenTenant:
+    Description: >-
+      Run once; the task stores the root API key in the secret named by the RootKeySecret output and logs nothing
+      secret. Then raise the desired counts.
+    Value: !Sub
+      - >-
+        aws ecs run-task --cluster ${Cluster} --launch-type FARGATE --task-definition ${BootstrapTask}
+        --network-configuration "awsvpcConfiguration={subnets=[${Subnets}],securityGroups=[${TaskSecurityGroup}]}"
+      - Subnets: !Join [",", !Ref PrivateSubnetIds]

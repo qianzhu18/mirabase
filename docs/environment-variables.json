@@ -1,0 +1,1332 @@
+{
+  "$comment": "Hand-written half of the environment reference. `variables[NAME].description` is one English sentence; an optional `default` pins the literal default (null = no default) when scripts/quality/env-reference.mjs cannot detect it. `undescribed` lists variables that still lack a description and may only shrink. Regenerate docs/environment-variables.md and .env.example with `pnpm env:reference`. `hostedOnly` lists variables the source reads only for features of the hosted service (console, sign-up, teams, free-plan quotas, prepaid tokens, MCP OAuth); the reference lists them in their own section.",
+  "variables": {
+    "DASHSCOPE_API_KEY": {
+      "description": "API key for the DashScope provider used for embeddings, OCR and speech recognition; required only when `MIRABASE_EMBEDDING=dashscope` or a recognition call is made."
+    },
+    "DASHSCOPE_COMPAT_BASE_URL": {
+      "description": "Overrides the DashScope OpenAI-compatible base URL for embeddings and recognition; must be a Singapore endpoint ending in `/compatible-mode/v1`.",
+      "default": "\"https://dashscope-intl.aliyuncs.com/compatible-mode/v1\""
+    },
+    "DASHSCOPE_NATIVE_BASE_URL": {
+      "description": "Overrides the DashScope native API base URL used for recognition and the DashScope reranker; must end in `/api/v1`, otherwise derived from the workspace or compatible URL (the reranker defaults to the public Singapore host)."
+    },
+    "DASHSCOPE_WORKSPACE_ID": {
+      "description": "DashScope workspace id used to build workspace-scoped Singapore endpoint URLs when no explicit base URL is set; lowercase letters, digits and hyphens."
+    },
+    "JINA_API_KEY": {
+      "description": "API key for the Jina reranker; required when `MIRABASE_RERANK=jina`, and in the default auto mode its presence turns reranking on."
+    },
+    "LLM_ANSWER_API_KEY": {
+      "description": "API key for the primary LLM endpoint for answers; optional for servers that need none."
+    },
+    "LLM_ANSWER_BASE_URL": {
+      "description": "Base URL of the LLM endpoint for answers; set with `LLM_ANSWER_MODEL`. Unset: answers uses `LLM_*` and `LLM_FALLBACK_*`. See `docs/providers.md`.",
+      "default": null
+    },
+    "LLM_ANSWER_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the primary LLM endpoint for answers (`openai` protocol only); unset sends nothing."
+    },
+    "LLM_ANSWER_FALLBACK_API_KEY": {
+      "description": "API key for the fallback LLM endpoint for answers; optional for servers that need none."
+    },
+    "LLM_ANSWER_FALLBACK_BASE_URL": {
+      "description": "Base URL of the fallback LLM endpoint for answers, tried when `LLM_ANSWER_*` fails; set with `LLM_ANSWER_FALLBACK_MODEL`. Setting it without `LLM_ANSWER_BASE_URL` stops startup.",
+      "default": null
+    },
+    "LLM_ANSWER_FALLBACK_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the fallback LLM endpoint for answers (`openai` protocol only); unset sends nothing."
+    },
+    "LLM_ANSWER_FALLBACK_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the fallback LLM endpoint for answers: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_ANSWER_FALLBACK_MAX_TOKENS": {
+      "description": "Output token cap for the fallback LLM endpoint for answers, integer from 256 to 8192; unset keeps 8192, other values stop startup."
+    },
+    "LLM_ANSWER_FALLBACK_MODEL": {
+      "description": "Model id sent to the fallback LLM endpoint for answers; set with `LLM_ANSWER_FALLBACK_BASE_URL`.",
+      "default": null
+    },
+    "LLM_ANSWER_FALLBACK_PROTOCOL": {
+      "description": "Wire protocol of the fallback LLM endpoint for answers: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_ANSWER_FALLBACK_REASONING_EFFORT": {
+      "description": "Reasoning effort for the fallback LLM endpoint for answers: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_ANSWER_FALLBACK_TEMPERATURE": {
+      "description": "Sampling temperature for the fallback LLM endpoint for answers; omitted from requests when unset or not a number."
+    },
+    "LLM_ANSWER_FALLBACK_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the fallback LLM endpoint for answers, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_ANSWER_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the primary LLM endpoint for answers: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_ANSWER_MAX_TOKENS": {
+      "description": "Output token cap for the primary LLM endpoint for answers, integer from 256 to 8192; unset keeps 8192, other values stop startup."
+    },
+    "LLM_ANSWER_MODEL": {
+      "description": "Model id sent to the primary LLM endpoint for answers; set with `LLM_ANSWER_BASE_URL`.",
+      "default": null
+    },
+    "LLM_ANSWER_PROTOCOL": {
+      "description": "Wire protocol of the primary LLM endpoint for answers: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_ANSWER_REASONING_EFFORT": {
+      "description": "Reasoning effort for the primary LLM endpoint for answers: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_ANSWER_TEMPERATURE": {
+      "description": "Sampling temperature for the primary LLM endpoint for answers; omitted from requests when unset or not a number."
+    },
+    "LLM_ANSWER_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the primary LLM endpoint for answers, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_API_KEY": {
+      "description": "API key for the primary LLM endpoint; optional because local OpenAI-compatible servers need none."
+    },
+    "LLM_BASE_URL": {
+      "description": "Base URL of the primary LLM endpoint; the LLM is configured only when this and `LLM_MODEL` are both set, and a partial set stops startup. `LLM_ANSWER_*`, `LLM_DISTILL_*` and `LLM_CLASSIFY_*` (same suffixes) override it per role; see `docs/providers.md`.",
+      "default": null
+    },
+    "LLM_CLASSIFY_API_KEY": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_BASE_URL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": null
+    },
+    "LLM_CLASSIFY_ENABLE_THINKING": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_API_KEY": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_BASE_URL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": null
+    },
+    "LLM_CLASSIFY_FALLBACK_ENABLE_THINKING": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_JSON_RESPONSE_FORMAT": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_MAX_TOKENS": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_MODEL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": null
+    },
+    "LLM_CLASSIFY_FALLBACK_PROTOCOL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": "\"openai\""
+    },
+    "LLM_CLASSIFY_FALLBACK_REASONING_EFFORT": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_TEMPERATURE": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_FALLBACK_THINKING_BUDGET": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_JSON_RESPONSE_FORMAT": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_MAX_TOKENS": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_MODEL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": null
+    },
+    "LLM_CLASSIFY_PROTOCOL": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": "\"openai\""
+    },
+    "LLM_CLASSIFY_REASONING_EFFORT": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_TEMPERATURE": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_CLASSIFY_THINKING_BUDGET": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset."
+    },
+    "LLM_DISTILL_API_KEY": {
+      "description": "API key for the primary LLM endpoint for memory distillation and the dreaming judge; optional for servers that need none."
+    },
+    "LLM_DISTILL_BASE_URL": {
+      "description": "Base URL of the LLM endpoint for memory distillation and the dreaming judge; set with `LLM_DISTILL_MODEL`. Unset: memory distillation and the dreaming judge use `LLM_*` and `LLM_FALLBACK_*`. See `docs/providers.md`.",
+      "default": null
+    },
+    "LLM_DISTILL_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the primary LLM endpoint for memory distillation and the dreaming judge (`openai` protocol only); unset sends nothing. The engine sets it from MIRABASE_SIDE_LLM_ENABLE_THINKING when this endpoint is configured."
+    },
+    "LLM_DISTILL_FALLBACK_API_KEY": {
+      "description": "API key for the fallback LLM endpoint for memory distillation and the dreaming judge; optional for servers that need none."
+    },
+    "LLM_DISTILL_FALLBACK_BASE_URL": {
+      "description": "Base URL of the fallback LLM endpoint for memory distillation and the dreaming judge, tried when `LLM_DISTILL_*` fails; set with `LLM_DISTILL_FALLBACK_MODEL`. Setting it without `LLM_DISTILL_BASE_URL` stops startup.",
+      "default": null
+    },
+    "LLM_DISTILL_FALLBACK_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the fallback LLM endpoint for memory distillation and the dreaming judge (`openai` protocol only); unset sends nothing. The engine sets it from MIRABASE_SIDE_LLM_ENABLE_THINKING when this endpoint is configured."
+    },
+    "LLM_DISTILL_FALLBACK_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the fallback LLM endpoint for memory distillation and the dreaming judge: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_DISTILL_FALLBACK_MAX_TOKENS": {
+      "description": "Output token cap for the fallback LLM endpoint for memory distillation and the dreaming judge, integer from 256 to 8192; unset keeps 8192, other values stop startup. The engine sets it from MIRABASE_SIDE_LLM_MAX_TOKENS when this endpoint is configured."
+    },
+    "LLM_DISTILL_FALLBACK_MODEL": {
+      "description": "Model id sent to the fallback LLM endpoint for memory distillation and the dreaming judge; set with `LLM_DISTILL_FALLBACK_BASE_URL`.",
+      "default": null
+    },
+    "LLM_DISTILL_FALLBACK_PROTOCOL": {
+      "description": "Wire protocol of the fallback LLM endpoint for memory distillation and the dreaming judge: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_DISTILL_FALLBACK_REASONING_EFFORT": {
+      "description": "Reasoning effort for the fallback LLM endpoint for memory distillation and the dreaming judge: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_DISTILL_FALLBACK_TEMPERATURE": {
+      "description": "Sampling temperature for the fallback LLM endpoint for memory distillation and the dreaming judge; omitted from requests when unset or not a number."
+    },
+    "LLM_DISTILL_FALLBACK_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the fallback LLM endpoint for memory distillation and the dreaming judge, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_DISTILL_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the primary LLM endpoint for memory distillation and the dreaming judge: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_DISTILL_MAX_TOKENS": {
+      "description": "Output token cap for the primary LLM endpoint for memory distillation and the dreaming judge, integer from 256 to 8192; unset keeps 8192, other values stop startup. The engine sets it from MIRABASE_SIDE_LLM_MAX_TOKENS when this endpoint is configured."
+    },
+    "LLM_DISTILL_MODEL": {
+      "description": "Model id sent to the primary LLM endpoint for memory distillation and the dreaming judge; set with `LLM_DISTILL_BASE_URL`.",
+      "default": null
+    },
+    "LLM_DISTILL_PROTOCOL": {
+      "description": "Wire protocol of the primary LLM endpoint for memory distillation and the dreaming judge: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_DISTILL_REASONING_EFFORT": {
+      "description": "Reasoning effort for the primary LLM endpoint for memory distillation and the dreaming judge: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_DISTILL_TEMPERATURE": {
+      "description": "Sampling temperature for the primary LLM endpoint for memory distillation and the dreaming judge; omitted from requests when unset or not a number."
+    },
+    "LLM_DISTILL_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the primary LLM endpoint for memory distillation and the dreaming judge, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the primary LLM endpoint (DashScope's OpenAI-compatible field, `openai` protocol only); unset sends nothing. The engine sets it for side stages from MIRABASE_SIDE_LLM_ENABLE_THINKING. Answers share this endpoint unless `LLM_ANSWER_*` is set: give answers their own group to turn thinking off for them alone."
+    },
+    "LLM_FALLBACK_API_KEY": {
+      "description": "API key for the fallback LLM endpoint that is tried when the primary endpoint fails."
+    },
+    "LLM_FALLBACK_BASE_URL": {
+      "description": "Base URL of the fallback LLM endpoint; must be set together with `LLM_FALLBACK_MODEL` to enable automatic failover."
+    },
+    "LLM_FALLBACK_ENABLE_THINKING": {
+      "description": "Same as LLM_ENABLE_THINKING for the fallback LLM endpoint."
+    },
+    "LLM_FALLBACK_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the fallback LLM endpoint: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_FALLBACK_MAX_TOKENS": {
+      "description": "Same as LLM_MAX_TOKENS for the fallback LLM endpoint."
+    },
+    "LLM_FALLBACK_MODEL": {
+      "description": "Model id sent to the fallback LLM endpoint; must be set together with `LLM_FALLBACK_BASE_URL`."
+    },
+    "LLM_FALLBACK_PROTOCOL": {
+      "description": "Wire protocol of the fallback LLM endpoint: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_FALLBACK_REASONING_EFFORT": {
+      "description": "Reasoning effort sent to the fallback LLM endpoint: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_FALLBACK_TEMPERATURE": {
+      "description": "Sampling temperature for the fallback LLM endpoint; the field is omitted from requests when unset or not a number."
+    },
+    "LLM_FALLBACK_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the fallback LLM endpoint, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the primary LLM endpoint: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_MAX_TOKENS": {
+      "description": "Output token cap for the primary LLM endpoint, integer from 256 to 8192; unset keeps 8192, other values stop startup."
+    },
+    "LLM_MODEL": {
+      "description": "Model id sent to the primary LLM endpoint; must be set together with `LLM_BASE_URL`, and is also recorded in stage-cache keys.",
+      "default": null
+    },
+    "LLM_PLAN_API_KEY": {
+      "description": "API key for the primary LLM endpoint for context planning; optional for servers that need none."
+    },
+    "LLM_PLAN_BASE_URL": {
+      "description": "Base URL of the LLM endpoint for context planning; set with `LLM_PLAN_MODEL`. Unset: context planning uses the memory-distillation endpoint (`LLM_DISTILL_*`, else `LLM_*`), with thinking off, JSON mode and a 400-token output cap on DashScope; it never uses a fallback endpoint. See `docs/providers.md`.",
+      "default": null
+    },
+    "LLM_PLAN_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` on the primary LLM endpoint for context planning (`openai` protocol only); unset sends nothing. The engine sets it from MIRABASE_SIDE_LLM_ENABLE_THINKING when this endpoint is configured."
+    },
+    "LLM_PLAN_JSON_RESPONSE_FORMAT": {
+      "description": "Structured-output mode for the primary LLM endpoint for context planning: `json_object`, or `off`/`none` to send no `response_format`; openai protocol only."
+    },
+    "LLM_PLAN_MAX_TOKENS": {
+      "description": "Output token cap for the primary LLM endpoint for context planning, integer from 256 to 8192; unset keeps 8192, other values stop startup. The engine sets it from MIRABASE_SIDE_LLM_MAX_TOKENS when this endpoint is configured."
+    },
+    "LLM_PLAN_MODEL": {
+      "description": "Model id sent to the primary LLM endpoint for context planning; set with `LLM_PLAN_BASE_URL`.",
+      "default": null
+    },
+    "LLM_PLAN_PROTOCOL": {
+      "description": "Wire protocol of the primary LLM endpoint for context planning: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_PLAN_REASONING_EFFORT": {
+      "description": "Reasoning effort for the primary LLM endpoint for context planning: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_PLAN_TEMPERATURE": {
+      "description": "Sampling temperature for the primary LLM endpoint for context planning; omitted from requests when unset or not a number."
+    },
+    "LLM_PLAN_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the LLM endpoint for context planning, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "LLM_PROTOCOL": {
+      "description": "Wire protocol of the primary LLM endpoint: `openai`, `anthropic` or `gemini`; unrecognised values are treated as `openai`.",
+      "default": "\"openai\""
+    },
+    "LLM_PROVIDER": {
+      "description": "Provider label recorded in the processing stage-cache identity; falls back to `LLM_BASE_URL` and does not affect how requests are sent."
+    },
+    "LLM_REASONING_EFFORT": {
+      "description": "Reasoning effort sent to the primary LLM endpoint: `none`, `low`, `medium` or `high`; openai protocol only, other values stop startup."
+    },
+    "LLM_TEMPERATURE": {
+      "description": "Sampling temperature for the primary LLM endpoint; the field is omitted from requests when unset or not a number."
+    },
+    "LLM_THINKING_BUDGET": {
+      "description": "Most tokens the model may spend reasoning before it answers on the primary LLM endpoint, integer from 1 to 8192, sent as `thinking_budget` (`openai` protocol only); unset sends nothing and the model decides. Setting it together with `ENABLE_THINKING=off` on the same endpoint stops startup, as do other values."
+    },
+    "MIRABASE_ACCOUNT_MEMORY_KEY_SECRET": {
+      "description": "HMAC-SHA256 secret used to fingerprint forgotten account memories; required when `NODE_ENV=production`, otherwise fingerprint calls return 503."
+    },
+    "MIRABASE_ANSWER_CONTEXTS": {
+      "description": "Number of evidence items placed in the answer prompt; integer from 1 to 50, invalid values fall back to the default.",
+      "default": "6"
+    },
+    "MIRABASE_ANSWER_LEASE_WAIT_MS": {
+      "description": "Milliseconds an answer request may queue for a free answer slot before receiving 429; integer from 0 to 30000, `0` disables queueing. Unset, answers wait 10000 with the developer API off and 20000 on the Developer API answer route.",
+      "default": "10000"
+    },
+    "MIRABASE_ANSWER_LEDGER": {
+      "description": "`off` lets answers use all retrieved hits instead of only evidence that passed the ledger checks (stale, contradicted, out-of-time, duplicate).",
+      "default": "\"on\""
+    },
+    "MIRABASE_ANSWER_MASK_SECRETS": {
+      "description": "`on` masks credential-shaped values before they leave the process: answer evidence, citations, rendered context, and every /v2 read that returns memory or fact text (memories, profile, knowledge map and items, memory files, search memories, the memory of a context item and the memory view); `off` returns stored text. File passages are not masked.",
+      "default": "\"on\""
+    },
+    "MIRABASE_ANSWER_TIMEZONE": {
+      "description": "IANA time zone used for dates in answers when the request does not supply one; invalid names fall back to UTC.",
+      "default": "\"UTC\""
+    },
+    "MIRABASE_ANSWER_VALUE_HISTORY": {
+      "description": "`on` adds the distilled memory an answer item carries, with its validity range and the value that replaced it, to the /v2 answer evidence; `off` sends the passage text only.",
+      "default": "\"on\""
+    },
+    "MIRABASE_API_KEY": {
+      "description": "Operator bearer key protecting `/metrics`; required when `MIRABASE_DEVELOPER_API` is on. Not the same secret as a tenant API key."
+    },
+    "MIRABASE_ASR": {
+      "description": "Speech recognition implementation: unset or `command` uses `MIRABASE_WHISPER_CMD`, `none` turns it off, any other value is a plugin id (`MIRABASE_PROVIDER_PLUGINS`). See `docs/providers.md`.",
+      "default": "\"command\""
+    },
+    "MIRABASE_ASR_API_KEY": {
+      "description": "API key for `MIRABASE_ASR_BASE_URL`; defaults to `LLM_API_KEY`."
+    },
+    "MIRABASE_ASR_AUDIO_BUCKET": {
+      "description": "Object-store bucket for temporary audio uploaded for speaker-diarized transcription; defaults to the main object-store bucket."
+    },
+    "MIRABASE_ASR_BASE_URL": {
+      "description": "OpenAI-compatible base URL whose `/audio/transcriptions` endpoint `dist/recognition/openai-cli.js asr` sends audio to; defaults to `LLM_BASE_URL`."
+    },
+    "MIRABASE_ASR_CONCURRENCY": {
+      "description": "Concurrent transcription host commands per process; positive integer, invalid values fall back to MIRABASE_RECOGNITION_CONCURRENCY.",
+      "default": "MIRABASE_RECOGNITION_CONCURRENCY"
+    },
+    "MIRABASE_ASR_DIARIZATION_ENABLED": {
+      "description": "`1` enables speaker diarization via asynchronous file transcription; any other value keeps plain synchronous transcription."
+    },
+    "MIRABASE_ASR_FILETRANS_MODEL": {
+      "description": "Model id used for asynchronous file transcription; letters, digits, dots, underscores and hyphens only.",
+      "default": "\"qwen-audio-3.1-asr-flash-filetrans\""
+    },
+    "MIRABASE_ASR_FILETRANS_TIMEOUT_MS": {
+      "description": "Upper bound in milliseconds for one file-transcription attempt, further capped at 30 minutes and a third of the audio-scaled timeout.",
+      "default": "600000"
+    },
+    "MIRABASE_ASR_HINTS": {
+      "description": "JSON object of speech-recognition hints with optional `language` (2-3 letter code) and `vocabulary` (up to 50 terms)."
+    },
+    "MIRABASE_ASR_MODEL": {
+      "description": "Transcription model for `dist/recognition/openai-cli.js asr`.",
+      "default": "\"whisper-1\""
+    },
+    "MIRABASE_ASR_VOCABULARY_CACHE_DIR": {
+      "description": "Directory where file-transcription custom vocabulary data is cached between runs."
+    },
+    "MIRABASE_ATTRIBUTE_SLOTS": {
+      "description": "`on` lists the Space's existing single-valued attribute names in the distillation prompt of /v2 conversation batches so a new value reuses the attribute it replaces; `off` leaves the prompt as before.",
+      "default": "\"on\""
+    },
+    "MIRABASE_AUTHORITY_EPOCH": {
+      "description": "Authority epoch label reported in the service status payload.",
+      "default": "\"local\""
+    },
+    "MIRABASE_AUTO_CLASSIFY": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": "\"on\""
+    },
+    "MIRABASE_AUTO_CLASSIFY_DELAY_SECONDS": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": "90"
+    },
+    "MIRABASE_AUTO_CUES": {
+      "description": "Master switch for generating, after publish, the \"applies when\" cues of a memory whose writer gave none; uses the model configured for distillation, and `off`, `0`, `false` or `no` disables it.",
+      "default": "\"on\""
+    },
+    "MIRABASE_AUTO_CUES_DELAY_SECONDS": {
+      "description": "Debounce window in seconds before an automatic cue generation job runs; `0` is allowed, invalid values fall back to the default.",
+      "default": "15"
+    },
+    "MIRABASE_AUTO_DISTILL": {
+      "description": "Master switch for automatic memory distillation; accepts on/off, true/false, 1/0, yes/no, and any other value stops startup.",
+      "default": "\"on\""
+    },
+    "MIRABASE_AUTO_DISTILL_DELAY_SECONDS": {
+      "description": "Debounce window in seconds before an automatic distillation job runs; `0` is allowed, invalid values fall back to the default.",
+      "default": "120"
+    },
+    "MIRABASE_AUTO_SUMMARIZE": {
+      "description": "Master switch for automatic summarization after publish; `off`, `0`, `false` or `no` disables it.",
+      "default": "\"on\""
+    },
+    "MIRABASE_AUTO_SUMMARIZE_DELAY_SECONDS": {
+      "description": "Debounce window in seconds before an automatic summarization job runs; `0` is allowed, invalid values fall back to the default.",
+      "default": "90"
+    },
+    "MIRABASE_CANDIDATES_PER_BRANCH": {
+      "description": "Number of candidates each recall branch fetches before fusion; integer from 1 to 200, invalid values fall back to the default.",
+      "default": "24"
+    },
+    "MIRABASE_CAPTURE_ORIGIN_STORE": {
+      "description": "Where captured originals are written: `l0` (local raw layer) or `object` (object store, which must then be configured); other values stop startup.",
+      "default": "\"l0\""
+    },
+    "MIRABASE_CLIENT_IP_HOPS": {
+      "description": "Number of proxies in front of the engine whose `X-Forwarded-For` entries are trusted when it picks the client IP; used by the public knowledge repo addresses (`MIRABASE_KNOWLEDGE_REPOS`). Positive integer.",
+      "default": "1"
+    },
+    "MIRABASE_CLOUD_AUTH_AUDIENCE": {
+      "description": "Expected audience of OIDC access tokens for the multi-tenant cloud API; required whenever any `MIRABASE_CLOUD_AUTH_*` variable is set."
+    },
+    "MIRABASE_CLOUD_AUTH_ISSUER": {
+      "description": "OIDC issuer whose tokens the engine accepts besides API keys; requires the audience. Leave unset for API-key-only deployments."
+    },
+    "MIRABASE_CLOUD_AUTH_JWKS_URI": {
+      "description": "Explicit JWKS URL for verifying cloud API tokens; optional, otherwise discovered from the issuer's OpenID configuration document."
+    },
+    "MIRABASE_CONSOLE_ORIGIN": {
+      "description": "Origin of the Mirabase Cloud developer console. This build has no console: it refuses to start while the variable is set."
+    },
+    "MIRABASE_CONTEXT_ENTRY_SHARE_LIFT": {
+      "description": "`on`: a developer-API context source with candidates but nothing under the single-entry share (small budgets such as 500) is packed again with the share lifted, its best candidate trimmed to whole sentences (`budget:entry_share_lifted:<source>`). `off` (default) keeps the previous packing: on the offline gold set `on` raised recall but cost adoption and tokens. Developer API only.",
+      "default": "\"off\""
+    },
+    "MIRABASE_CONTEXT_KNOWLEDGE": {
+      "description": "`on` (default): with the knowledge map and evidence read path on, context and answer packs give a passage as the document fact that covers it (quote, statement, source counts, `selected_by: knowledge`); `off` keeps passages. Not under `as_of` or for history tasks.",
+      "default": "\"on\""
+    },
+    "MIRABASE_CONTEXT_FEEDBACK_WEIGHTS": {
+      "description": "`on` lets a tenant's own context-pack feedback shift source shares at `standard` and `deep` (bounded multipliers 0.8–1.25, no single principal above a quarter of the signal, computed in the background); `off` (default) ignores feedback. Read only when the Developer API is on.",
+      "default": "\"off\""
+    },
+    "MIRABASE_CONTEXT_FRESH_TAIL": {
+      "description": "`on` lets up to 3 not-yet-indexed writes that share a term with the task into the context pack and answer evidence even when they do not cover the task lexically; `off` keeps the coverage gate.",
+      "default": "\"on\""
+    },
+    "MIRABASE_CONTEXT_PLANNER": {
+      "description": "Planning step of `/v2/retrieval/context` and `/v2/retrieval/answer`: `off` (default) routes by fixed rules only, `deep` plans only at `deep`, `on` plans at `standard` and `deep`. Read only when the Developer API is on; needs an LLM endpoint (`LLM_PLAN_*`, else the distillation endpoint). `fast` never plans.",
+      "default": "\"off\""
+    },
+    "MIRABASE_CONTEXT_PLANNER_TIMEOUT_MS": {
+      "description": "Hard time limit for one planning call, in milliseconds, including quota admission; integer from 200 to 5000. On timeout the request routes by fixed rules and `route.rules_fired` has `planner:fallback:timeout`.",
+      "default": "1500"
+    },
+    "MIRABASE_CONTEXT_TASK_MEMORY": {
+      "description": "`on` (default): context packs add `memory_for_task`, up to five of the reader's confirmed memories that apply to the task although it does not ask about them (lexical and dense channels, `recall/applicable-memory.ts`); `off` leaves it out. Never under `as_of`.",
+      "default": "\"on\""
+    },
+    "MIRABASE_CONTEXT_RECENT_CHANGES": {
+      "description": "Recently changed files the context `changes` source nominates outside an audit (each is reranked; they are packed as pointers); integer 1-200, `all` keeps the candidate count. Audits always use the candidate count. Invalid values fall back to the default.",
+      "default": "12"
+    },
+    "MIRABASE_CONTEXT_STANDING": {
+      "description": "`on` pins the passages behind the Space's in-effect preferences, workflows, lessons, commitments and profile facts (at most 6) into context and answers, and adds one prompt line to apply them; `off` does neither.",
+      "default": "\"off\""
+    },
+    "MIRABASE_COST_ALERT_ERROR_RATE": {
+      "description": "Cost alerts: a provider whose error rate over the last hour exceeds this fraction (and three times its 7-day rate, with at least 20 calls) raises `provider_error_rate`.",
+      "default": "0.2"
+    },
+    "MIRABASE_COST_ALERT_MIN_DAILY_USD": {
+      "description": "Cost alerts: spend below this many USD a day never raises `spend_spike`.",
+      "default": "1"
+    },
+    "MIRABASE_COST_ALERT_SPIKE_RATIO": {
+      "description": "Cost alerts (developer API line): today's model spend above this multiple of the 7-day daily average raises `spend_spike`.",
+      "default": "3"
+    },
+    "MIRABASE_COST_ALERT_TENANT_DAILY_USD": {
+      "description": "Cost alerts: a tenant whose model spend today reaches this many USD raises `tenant_daily_spend` (critical at twice the value).",
+      "default": "5"
+    },
+    "MIRABASE_DASHSCOPE_ASR_MODEL": {
+      "description": "Speech-recognition model id; it is pinned, so any value other than the built-in default raises an error.",
+      "default": "\"qwen-audio-3.0-asr-flash\""
+    },
+    "MIRABASE_DASHSCOPE_EMBED_MODEL": {
+      "description": "Embedding model id used when the DashScope embedder is selected.",
+      "default": "\"text-embedding-v4\""
+    },
+    "MIRABASE_DASHSCOPE_OCR_MODEL": {
+      "description": "OCR model id; it is pinned, so any value other than the built-in default raises an error.",
+      "default": "\"qwen-vl-ocr-2025-11-20\""
+    },
+    "MIRABASE_DASHSCOPE_RETRY_BASE_MS": {
+      "description": "Base backoff delay in milliseconds between retries of recognition requests; negative or invalid values fall back to the default.",
+      "default": "2000"
+    },
+    "MIRABASE_DATABASE_URL": {
+      "description": "Postgres connection string for the engine runtime pool; required, and non-loopback hosts must declare `sslmode` in the URL."
+    },
+    "MIRABASE_DB_CLIENT_TIMEOUT_GRACE_MS": {
+      "description": "Milliseconds past the statement timeout in effect after which an unanswered pooled statement destroys its connection (a server that went silent, as in a failover); 0 turns the watchdog off.",
+      "default": "30000"
+    },
+    "MIRABASE_DB_CONNECT_TIMEOUT_MS": {
+      "description": "Milliseconds allowed to obtain or establish a database connection; integer from 1 to 600000.",
+      "default": "10000"
+    },
+    "MIRABASE_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS": {
+      "description": "Milliseconds a runtime or migration session may sit idle inside an open transaction before PostgreSQL ends it (`idle_in_transaction_session_timeout`); 0 sends nothing and the server setting applies.",
+      "default": "300000"
+    },
+    "MIRABASE_DB_IDLE_TIMEOUT_MS": {
+      "description": "Milliseconds before an idle pooled database connection is closed; integer from 1 to 3600000.",
+      "default": "30000"
+    },
+    "MIRABASE_DB_JIT": {
+      "description": "`off` or `on` sets PostgreSQL's `jit` on the runtime connections (startup packet); unset sends nothing and the server's setting applies. JIT compiles a statement on every execution once its estimated cost passes `jit_above_cost`; the retrieval statements are estimated high and run in milliseconds, so `off` usually removes most of their time. Other values stop startup. Migrations are not affected."
+    },
+    "MIRABASE_DB_PIPELINE": {
+      "description": "`on` sends a scoped top-level statement as one pipelined round trip (`BEGIN; SET LOCAL …`, the statement, `COMMIT` back to back) instead of three; statements inside a transaction still wait for each other. `off` keeps the three round trips.",
+      "default": "off"
+    },
+    "MIRABASE_DB_POOL_MIN": {
+      "description": "Connections the runtime pool opens at startup and keeps open when idle (`min` of the pool); integer from 0 to `MIRABASE_DB_POOL_SIZE`. 0 opens them lazily and lets idle ones close, as before.",
+      "default": "0"
+    },
+    "MIRABASE_DB_POOL_SIZE": {
+      "description": "Maximum connections in the runtime database pool; integer from 1 to 100. On a worker it must hold every worker loop (fast, recognition and enrichment lanes) plus 4 for leases, the watchdog, metrics and sweeps, or startup stops and says by how much.",
+      "default": "10"
+    },
+    "MIRABASE_DB_PREPARED": {
+      "description": "`on` sends parameterised statements as named prepared statements, planned once per connection; direct PostgreSQL connections only (transaction-mode poolers such as PgBouncer do not support them). A plan made stale by a schema change is retried once on a new connection (top-level statements) or fails its transaction and the connection is replaced. `off` sends unnamed statements.",
+      "default": "off"
+    },
+    "MIRABASE_DB_PREPARED_DIRECT": {
+      "description": "`on` confirms that the runtime database URL is a direct PostgreSQL connection (or a session-mode pooler) although its port is 6432 or 6543; without it `MIRABASE_DB_PREPARED=on` with such a port refuses to start, because transaction-mode poolers do not support named statements. `off` checks the port.",
+      "default": "off"
+    },
+    "MIRABASE_DB_SCHEMA": {
+      "description": "Comma-separated Postgres schema names applied as `search_path` on runtime and migration connections; unquoted identifiers only."
+    },
+    "MIRABASE_DB_STATEMENT_TIMEOUT_MS": {
+      "description": "Server-side `statement_timeout` in milliseconds for runtime database connections; integer from 1 to 3600000.",
+      "default": "60000"
+    },
+    "MIRABASE_DEVELOPER_ACCOUNT_APPROVAL": {
+      "description": "Approval of new Mirabase Cloud sign-ups. This build has no sign-up, so no account waits for approval. `on` still requires `MIRABASE_DEVELOPER_ROOT_TENANT` and adds an account-approval section to `/llms.txt`; only `on` or `off` accepted.",
+      "default": "\"off\""
+    },
+    "MIRABASE_DEVELOPER_AGENT_RETRIEVAL_CONCURRENCY": {
+      "description": "Concurrent retrieval requests allowed per process for a principal with the agent role; positive integer."
+    },
+    "MIRABASE_DEVELOPER_ANSWER_BUDGET_TOKENS": {
+      "description": "Evidence budget of `POST /v2/retrieval/answer` when the request gives no `budget_tokens`; tokens 500-16000, or `legacy` for 4,000. The candidate count stays that of 4,000. Invalid values fail startup.",
+      "default": "2500"
+    },
+    "MIRABASE_DEVELOPER_ANSWER_CONCURRENCY": {
+      "description": "Concurrent in-flight answer requests allowed per API key; positive integer."
+    },
+    "MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS": {
+      "description": "Developer API only: how long `POST /v2/retrieval/answer` may take in milliseconds (1000 to 600000) before it stops the model and returns `status: \"abstained\"`, `reason: \"deadline_exceeded\"`, `partial: true` and the evidence it read; `off` keeps only the per-tier retrieval deadline. Other values stop startup.",
+      "default": "20000"
+    },
+    "MIRABASE_DEVELOPER_ANSWER_MAX_TOKENS": {
+      "description": "Output cap (tokens) for such answers on openai-protocol endpoints; integer 256-8192. Invalid values fail startup.",
+      "default": "2048"
+    },
+    "MIRABASE_DEVELOPER_ANSWER_PROMPT": {
+      "description": "Developer API only: `POST /v2/retrieval/answer` always sends the short prompt and compact evidence written for this API. `developer` (the default) and `shared` are accepted; `shared` no longer brings back the personal app's prompt. Other values stop startup.",
+      "default": "developer"
+    },
+    "MIRABASE_DEVELOPER_ANSWER_THINKING": {
+      "description": "Developer API answers that inherit `LLM_*` (no `LLM_ANSWER_*`): `on` sends thinking on with a bounded budget, `off` sends thinking off, `inherit` sends neither. Thinking fields go only to DashScope endpoints. Invalid values fail startup.",
+      "default": "on"
+    },
+    "MIRABASE_DEVELOPER_ANSWER_THINKING_BUDGET": {
+      "description": "Thinking budget (tokens) for such answers when thinking is on; integer 1-8192 or `unlimited`. Invalid values fail startup.",
+      "default": "256"
+    },
+    "MIRABASE_DEVELOPER_API": {
+      "description": "`on` runs the engine as the key-authenticated Developer API (`/v2`); only `on` or `off` accepted, and `MIRABASE_API_KEY` becomes required.",
+      "default": "\"off\""
+    },
+    "MIRABASE_DEVELOPER_BILLING": {
+      "description": "Prepaid tokens are part of Mirabase Cloud and are not in this build: leave it `off` (the default). `on` stops startup, and any other value fails startup.",
+      "default": "\"off\""
+    },
+    "MIRABASE_DEVELOPER_BODY_READ_TIMEOUT_SECONDS": {
+      "description": "Total seconds allowed to read one `/v2` request body before the request is aborted; positive integer."
+    },
+    "MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL": {
+      "description": "Direct Postgres connection string for the developer-bootstrap CLI that opens a tenant and its root key; the CLI refuses to run without it."
+    },
+    "MIRABASE_DEVELOPER_BRANCH_CHECKPOINTS": {
+      "description": "Maximum checkpoints per branch in the Developer API; positive integer."
+    },
+    "MIRABASE_DEVELOPER_BRANCH_PATHS": {
+      "description": "Maximum paths a single branch may hold in the Developer API; positive integer."
+    },
+    "MIRABASE_DEVELOPER_BRANCH_RECLAIM_DAYS": {
+      "description": "Days after which abandoned or expired branches are reclaimed by the retention sweep; positive integer."
+    },
+    "MIRABASE_DEVELOPER_BRANCH_TTL_DAYS": {
+      "description": "Default lifetime in days of a new branch when the request gives no TTL; positive integer."
+    },
+    "MIRABASE_DEVELOPER_CONSOLE_READ_RPM": {
+      "description": "Read requests per minute of a console session; this build has no console, so it has no effect here. If set, it must be a positive integer, or startup fails."
+    },
+    "MIRABASE_DEVELOPER_CONSOLE_WRITE_RPM": {
+      "description": "Other requests per minute of a console session; this build has no console, so it has no effect here. If set, it must be a positive integer, or startup fails."
+    },
+    "MIRABASE_DEVELOPER_CONTEXT_DEFAULT_RENDER": {
+      "description": "Developer API only: what `POST /v2/retrieval/context` does when the request has no `render`. `compact` adds `rendered` in the compact layout and measures `budget_tokens` (default 2500) on that text; `json` keeps the behavior before 2026-11-25 (no `rendered`, the budget measures the JSON response and defaults to 4000). Other values stop startup.",
+      "default": "compact"
+    },
+    "MIRABASE_DEVELOPER_DISTILL_WINDOWS": {
+      "description": "Windows of about 6,000 characters that one memory distillation of an Entry sends to the model, from the start of its text; the rest stays searchable but is not distilled, and the Entry's processing status reports `distill_coverage`. Positive integer; invalid values fall back to the default.",
+      "default": "300"
+    },
+    "MIRABASE_DEVELOPER_EXPORT_MAX_BYTES": {
+      "description": "Maximum total bytes of original files in one Developer API export; positive integer, default is 4 GiB.",
+      "default": "4294967296"
+    },
+    "MIRABASE_DEVELOPER_FILE_MEMORY": {
+      "description": "Developer API only: `index_only` keeps files written by path out of memory distillation (they are indexed and searchable; conversations and ingested text are still distilled); `distill` distills files too, as before. Any other value means `distill`.",
+      "default": "distill"
+    },
+    "MIRABASE_DEVELOPER_FORGOTTEN_RETENTION_DAYS": {
+      "description": "Days a memory forgotten with DELETE /v2/memories/{id} stays restorable (POST /v2/memories/{id}/restore); integer 1-365, default 30. After that the hourly memory lifecycle sweep erases it as mode=erase would. The forget receipt reports the time as erases_at.",
+      "default": "30"
+    },
+    "MIRABASE_DEVELOPER_IMPORT_MAX_BYTES": {
+      "description": "Maximum size in bytes of one Developer API import archive; positive integer, default is 1 GiB.",
+      "default": "1073741824"
+    },
+    "MIRABASE_DEVELOPER_PROCESSING_EVENTS": {
+      "description": "Developer API processing events (`on`/`off`, default off; read only while `MIRABASE_DEVELOPER_API=on`): the change feed and webhooks can carry `searchable`, `processed` and `processing_failed` when asked for (`ops`), `Prefer: wait` accepts `for=processed` and also applies to upload completion, batch writes, revert and reprocess. Off keeps the feed, webhooks and `Prefer` unchanged.",
+      "default": "off"
+    },
+    "MIRABASE_DEVELOPER_READ_RPM": {
+      "description": "Read requests per minute allowed per API key in the Developer API, counted per process, or across replicas when MIRABASE_DEVELOPER_SHARED_LIMITS=on; positive integer."
+    },
+    "MIRABASE_DEVELOPER_REQUEST_LOG_RETENTION_DAYS": {
+      "description": "Days the developer API keeps request logs (GET /v2/request-logs); integer 1-90, default 14.",
+      "default": "14"
+    },
+    "MIRABASE_DEVELOPER_REQUEST_LOG_TENANT_DAILY_ROWS": {
+      "description": "Most request-log rows one account stores per UTC day (GET /v2/request-logs); integer 1-10000000, default 100000. Rows past it are counted, not stored (`mirabase_request_log_rows_skipped_total`, one warning line per account per day). Counting starts from the rows already stored that day.",
+      "default": "100000"
+    },
+    "MIRABASE_DEVELOPER_RETRIEVAL_CONCURRENCY": {
+      "description": "Concurrent retrieval requests (`/v2` search and context, `/mcp`) allowed per process for a principal without the agent role on a plan other than free; positive integer."
+    },
+    "MIRABASE_DEVELOPER_RETRIEVAL_SLOT_WAIT_MS": {
+      "description": "Milliseconds a search or context call queues for one of its principal's retrieval slots before receiving 429; positive integer, `1` means no queueing. Unset, an explicit `MIRABASE_DEVELOPER_SLOT_WAIT_MS` applies, otherwise 5000."
+    },
+    "MIRABASE_DEVELOPER_ROOT_TENANT": {
+      "description": "Tenant id of the Mirabase Cloud operator account; no effect here, except that `MIRABASE_DEVELOPER_ACCOUNT_APPROVAL=on` and `MIRABASE_DEVELOPER_SIGNUP_MODE=instant` require it."
+    },
+    "MIRABASE_DEVELOPER_SHARED_LIMITS": {
+      "description": "`on` keeps the developer API's request-rate buckets and its retrieval, answer and per-Space write slots in the database (migration 0130), so all API replicas share one allowance per key, tenant and Space; when the database errors the process falls back to its own counts. `off` counts in each process (N replicas allow N times the limit).",
+      "default": "off"
+    },
+    "MIRABASE_DEVELOPER_SIGNUP_MODE": {
+      "description": "How Mirabase Cloud console sign-ups are activated; this build has no sign-up, so it has no effect here. Only `approval` (the default) or `instant` accepted; `instant` requires `MIRABASE_DEVELOPER_ROOT_TENANT`.",
+      "default": "\"approval\""
+    },
+    "MIRABASE_DEVELOPER_SLOT_WAIT_MS": {
+      "description": "Milliseconds a write queues for a Space-write concurrency slot before receiving 429, and the retrieval wait too when `MIRABASE_DEVELOPER_RETRIEVAL_SLOT_WAIT_MS` is not set; positive integer, `1` means no queueing."
+    },
+    "MIRABASE_DEVELOPER_SNAPSHOT_FILES": {
+      "description": "Maximum number of files one Space snapshot may contain; positive integer."
+    },
+    "MIRABASE_DEVELOPER_SPACE_ACTIVE_BRANCHES": {
+      "description": "Maximum number of active branches allowed per Space in the Developer API; positive integer."
+    },
+    "MIRABASE_DEVELOPER_SPACE_SNAPSHOTS": {
+      "description": "Maximum number of snapshots kept per Space in the Developer API; positive integer."
+    },
+    "MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES": {
+      "description": "Storage quota in bytes per Space; positive integer. Unset: no limit in the open-source build, 10 GiB (`10737418240`) in the hosted build. `0` removes the limit, except while `MIRABASE_DEVELOPER_BILLING` is on.",
+      "default": null
+    },
+    "MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH": {
+      "description": "Monthly quota of write operations per Space in the Developer API; positive integer. Unset: no limit in the open-source build, `100000` in the hosted build. `0` removes the limit, except while `MIRABASE_DEVELOPER_BILLING` is on.",
+      "default": null
+    },
+    "MIRABASE_DEVELOPER_SPACE_WRITE_CONCURRENCY": {
+      "description": "Concurrent write requests allowed per Space within one process; positive integer."
+    },
+    "MIRABASE_DEVELOPER_TEAM_INVITATIONS_PER_DAY": {
+      "description": "Team invitations a tenant may send within 24 hours. This build has no teams: `GET /v2/limits` reports the value and nothing applies it. If set, it must be a positive integer, or startup fails."
+    },
+    "MIRABASE_DEVELOPER_TEAM_MEMBERS": {
+      "description": "Members of a team. This build has no teams: `GET /v2/limits` reports the value and nothing applies it. If set, it must be a positive integer, or startup fails."
+    },
+    "MIRABASE_DEVELOPER_TEAM_PENDING_INVITATIONS": {
+      "description": "Team invitations awaiting acceptance at one time. This build has no teams: `GET /v2/limits` reports the value and nothing applies it. If set, it must be a positive integer, or startup fails."
+    },
+    "MIRABASE_DEVELOPER_TENANT_API_KEYS": {
+      "description": "Maximum number of active API keys per Developer API tenant. Read only when the Developer API is on; must be a positive integer."
+    },
+    "MIRABASE_DEVELOPER_TENANT_PRINCIPALS": {
+      "description": "Maximum number of principals per Developer API tenant. Read only when the Developer API is on; must be a positive integer."
+    },
+    "MIRABASE_DEVELOPER_TENANT_QUEUED_JOBS": {
+      "description": "Maximum number of queued jobs that make content searchable (parsing, recognition, indexing, publishing) per Developer API tenant; summaries, classification, relations and memories may queue five times as many. Read only when the Developer API is on; must be a positive integer."
+    },
+    "MIRABASE_DEVELOPER_TENANT_RATE_MULTIPLIER": {
+      "description": "Multiplier applied to per-key request rates and retrieval concurrency to derive the tenant-wide totals; positive integer."
+    },
+    "MIRABASE_DEVELOPER_TENANT_SPACES": {
+      "description": "Maximum number of non-deleted Spaces per Developer API tenant. Read only when the Developer API is on; must be a positive integer."
+    },
+    "MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES": {
+      "description": "Storage quota per Developer API tenant, in bytes. Read only when the Developer API is on; must be a positive integer. Unset: no limit in the open-source build, 100 GiB (`107374182400`) in the hosted build. `0` removes the limit, except while `MIRABASE_DEVELOPER_BILLING` is on.",
+      "default": null
+    },
+    "MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH": {
+      "description": "Monthly write quota per Developer API tenant. Read only when the Developer API is on; must be a positive integer. Unset: no limit in the open-source build, `1000000` in the hosted build. `0` removes the limit, except while `MIRABASE_DEVELOPER_BILLING` is on.",
+      "default": null
+    },
+    "MIRABASE_DEVELOPER_TRACE_QUERY_RETENTION_DAYS": {
+      "description": "Days a search trace keeps its query text (GET /v2/retrieval/traces/{trace_id}); integer 1-90, default: the request log retention. The trace row, counts and citations stay; only the text is cleared.",
+      "default": "same as MIRABASE_DEVELOPER_REQUEST_LOG_RETENTION_DAYS"
+    },
+    "MIRABASE_DEVELOPER_WEBHOOK_SECRET_KEY": {
+      "description": "Base64-encoded 32-byte key that encrypts webhook signing secrets; unset disables webhooks, a malformed value fails startup when the Developer API is on."
+    },
+    "MIRABASE_DEVELOPER_WRITE_RPM": {
+      "description": "Write requests allowed per minute per API key, enforced per process. Read only when the Developer API is on; must be a positive integer."
+    },
+    "MIRABASE_DEVELOPER_WRITE_SINGLE_PASS": {
+      "description": "Developer API: `on` writes `PUT files` in one transaction, storing the original and checking the quota in parallel first; a refused, replayed or unchanged write then stores and deletes an original it did not need. Default off (two passes, nothing stored unless written).",
+      "default": "off"
+    },
+    "MIRABASE_DISTILL_CONCURRENCY": {
+      "description": "Global limit on concurrent memory-distillation jobs; positive integer. Unset, zero or invalid values use one twentieth of MIRABASE_LLM_BACKGROUND_RPM (at least 2), or 2 when that is unset.",
+      "default": "2, or MIRABASE_LLM_BACKGROUND_RPM / 20"
+    },
+    "MIRABASE_DISTILL_PAID_RATE_PER_HOUR": {
+      "description": "Memory-distillation model calls per tenant per sliding hour (each window of a long text is one); a job that finds the hour used up books the next free slot. Invalid values fall back to the default.",
+      "default": "2400"
+    },
+    "MIRABASE_DISTILL_TENANT_RATE_PER_HOUR": {
+      "description": "Memory-distillation model calls per sliding hour for free-plan accounts, which only Mirabase Cloud has: every account of this build is on the standard plan and uses `MIRABASE_DISTILL_PAID_RATE_PER_HOUR`, so it has no effect here. Invalid values fall back to the default.",
+      "default": "120"
+    },
+    "MIRABASE_EDGE_SECRET": {
+      "description": "Secret the Cloudflare zone's Transform Rule adds as `x-mirabase-edge` on requests to the origin; required (at least 32 bytes) when MIRABASE_TRUSTED_EDGE is cloudflare. A credential: kept out of engine.env and logs."
+    },
+    "MIRABASE_EDGE_SECRET_PREVIOUS": {
+      "description": "The edge secret before a rotation, accepted alongside MIRABASE_EDGE_SECRET (at least 32 bytes when set; equal to it outside a rotation). A credential."
+    },
+    "MIRABASE_EDGE_WORKER_ANON_PER_MINUTE": {
+      "description": "With MIRABASE_TRUSTED_EDGE=cloudflare: anonymous requests per minute from all Cloudflare Workers subrequests together (keys cf-worker:<zone>) on the console's sign-in and sign-up routes and on the public knowledge repos, per process and per surface; positive integer.",
+      "default": "600"
+    },
+    "MIRABASE_EMAIL_DELIVERY": {
+      "description": "`ses` sends operator notification emails; `log` writes them to the engine log instead."
+    },
+    "MIRABASE_EMAIL_FROM": {
+      "description": "Sender address of operator notification emails (`MIRABASE_OPERATOR_NOTIFY_EMAIL`); required with it."
+    },
+    "MIRABASE_EMBEDDING": {
+      "description": "Selects the embedding provider: `dashscope`, `local` or `openai` (OpenAI-compatible, `MIRABASE_EMBED_URL`), `tei`, `hash`, a plugin id, or `auto`; the retired value `cohere` and unknown values fail startup.",
+      "default": "\"auto\""
+    },
+    "MIRABASE_EMBED_API_KEY": {
+      "description": "Optional API key sent to the OpenAI-compatible embedding endpoint configured by MIRABASE_EMBED_URL.",
+      "default": null
+    },
+    "MIRABASE_EMBED_BATCH_LIMIT": {
+      "description": "Texts per request for the `local`, `openai` and `tei` embedders (1 to 2048); defaults to 64, and 32 for `tei`."
+    },
+    "MIRABASE_EMBED_DIM": {
+      "description": "Embedding vector dimensions, 8 to 4096. The vector collection is created with it and an existing collection of another size fails startup; a value other than 1024 is part of the model label, so changing it means a new collection, and the next startup re-embeds the existing content at the new size.",
+      "default": "1024"
+    },
+    "MIRABASE_EMBED_MAX_INFLIGHT": {
+      "description": "Embedding requests this process may have in flight across all jobs, integer from 1 to 256; invalid values stop startup. Unset means no process-wide limit (each embedding call still sends at most 12 batches at once)."
+    },
+    "MIRABASE_EMBED_MODEL": {
+      "description": "Model name sent to the OpenAI-compatible embedding endpoint configured by MIRABASE_EMBED_URL."
+    },
+    "MIRABASE_EMBED_SEND_DIMENSIONS": {
+      "description": "`off` stops sending `dimensions` in OpenAI-compatible embedding requests, for servers that reject the field; every vector is still checked against `MIRABASE_EMBED_DIM`.",
+      "default": "\"on\""
+    },
+    "MIRABASE_EMBED_URL": {
+      "description": "Base URL of an OpenAI-compatible embeddings endpoint; required when MIRABASE_EMBEDDING is `local`."
+    },
+    "MIRABASE_ENRICH_WORKERS": {
+      "description": "Worker loops of the enrichment lane (relations, classification, summaries, memory distillation); integer from 1 to 32, invalid values stop startup. Unset: 2, or 1 when the database pool cannot hold 2 with the headroom. Idle loops help the fast lane; fast-lane loops never take enrichment jobs.",
+      "default": "2"
+    },
+    "MIRABASE_EXTRACTION_MEMORY_MB": {
+      "description": "Heap limit of each parsing worker thread, in MiB (file bytes are outside it). A parse that runs out stops that thread only, and the entry fails permanently with document_too_large.",
+      "default": "1024"
+    },
+    "MIRABASE_EXTRACTION_THREADS": {
+      "description": "Worker threads that parse uploaded and fetched documents (Office, HTML, PDF text, e-books, email, tables) away from the event loop; integer from 1 to 32. More parses wait in a queue, and waiting does not count against their time budget.",
+      "default": "2 (1 on a single-core machine)"
+    },
+    "MIRABASE_EXTRACTION_TIMEOUT_MS": {
+      "description": "Base wall-clock budget of one parse in a worker thread, in milliseconds; each MiB of input adds 1 s. A parse that runs out is stopped and the entry fails permanently with extraction_timeout.",
+      "default": "20000"
+    },
+    "MIRABASE_HOST": {
+      "description": "Hostname or address the engine HTTP server binds to."
+    },
+    "MIRABASE_HTTP_DRAIN_SECONDS": {
+      "description": "After SIGTERM, how long a process that serves routes waits for in-flight HTTP requests before closing; integer from 0 to 600. `/ready` returns 503 from the signal on either way.",
+      "default": "0"
+    },
+    "MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE": {
+      "description": "Rows deleted per batch when sweeping expired idempotency records; integer from 1 to 10000, required when a cloud worker is enabled."
+    },
+    "MIRABASE_JOB_NOTIFY_DATABASE_URL": {
+      "description": "Direct (session-mode) PostgreSQL URL for the runtime role. Used for the LISTEN connection that wakes workers and the change feed (when unset the engine falls back to polling) and, with `MIRABASE_LEXICAL_INDEX=on`, for the worker's side-index vacuum round (when unset that round does not run and Spaces with removed rows keep reading without the index)."
+    },
+    "MIRABASE_KNOWLEDGE_REPOS": {
+      "description": "`on` serves the curated public knowledge repos at `/mcp/@{owner}/{slug}`: read-only MCP without credentials, listed in `MIRABASE_KNOWLEDGE_REPOS_FILE`. Read only when the Developer API is on.",
+      "default": "\"off\""
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_ANSWERS_PER_DAY": {
+      "description": "Generated answers per UTC day across all public knowledge repos. 0 (the default) offers no answer tool. Anonymous answers are off by default; keep it at 0 unless you have decided to offer them.",
+      "default": "0"
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_FILE": {
+      "description": "Path to the JSON list of curated knowledge repos (owner, slug, Space, the variable holding its read-only key, title, licence, source, attribution). Required when `MIRABASE_KNOWLEDGE_REPOS` is on."
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_IP_CALLS_PER_DAY": {
+      "description": "Tool calls per UTC day from one source IP across all public knowledge repos; in-process.",
+      "default": "500"
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_IP_RPM": {
+      "description": "Requests per minute from one source IP to the public knowledge repo MCP addresses (every JSON-RPC call counts); in-process, so N replicas allow N times as many.",
+      "default": "60"
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_REPO_RPM": {
+      "description": "Tool calls per minute to one public knowledge repo from all sources; in-process.",
+      "default": "300"
+    },
+    "MIRABASE_KNOWLEDGE_REPOS_SECRET": {
+      "description": "Secret (at least 32 characters) for the anonymous client key in knowledge repo analytics: a keyed hash of the network prefix and the client name in `User-Agent`. Required when `MIRABASE_KNOWLEDGE_REPOS` is on; changing it resets unique-client counts."
+    },
+    "MIRABASE_KNOWLEDGE_TOPICS": {
+      "description": "`on` enables the knowledge layer's background topics (clustering per Space and label lane, one short naming call per new or changed topic); read only when the Developer API is on, and accepts only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_KNOWLEDGE_TOPICS_RATE_PER_HOUR": {
+      "description": "Maximum topic-naming model calls per tenant per hour; integer from 1 to 100000, read only when MIRABASE_KNOWLEDGE_TOPICS is on.",
+      "default": "60"
+    },
+    "MIRABASE_LEGACY_LINEAGE_BACKFILL": {
+      "description": "`off` skips the startup backfill of lineage for entries written before the processing layer recorded lineage (it runs in processes with the worker role). The current pipeline records lineage itself, so on a database written only by it (the developer line) the backfill only records it a second time, and its per-version state hash grows with the tenant's size. `on` runs it, as before.",
+      "default": "on"
+    },
+    "MIRABASE_LEGACY_OFFICE_ENABLED": {
+      "description": "The literal `1` enables upload and conversion of legacy office formats; any other value keeps them disabled."
+    },
+    "MIRABASE_LEGACY_RETRIEVAL_DEADLINE_MS": {
+      "description": "Server-side time budget for retrieval requests, in milliseconds; `0` disables the deadline and invalid values use the default.",
+      "default": "5000"
+    },
+    "MIRABASE_LEXICAL_INDEX": {
+      "description": "`on` reads lexical candidates through the side index of migration 0128 once `lexical-index enable` has built it (PostgreSQL 17; vacuum round needs `MIRABASE_JOB_NOTIFY_DATABASE_URL`); `off` sends the pre-0128 statement byte for byte and runs no side-index work; other values fail startup.",
+      "default": "\"off\""
+    },
+    "MIRABASE_LLM_ANSWER": {
+      "description": "Selects the implementation for answers: `endpoint` or unset uses the `LLM_ANSWER_*` / `LLM_*` endpoints, `none` turns it off, any other value is a plugin id (an unknown id stops startup).",
+      "default": null
+    },
+    "MIRABASE_LLM_BACKGROUND_RPM": {
+      "description": "Requests per minute this process sends to the LLM for classification, summaries and memory distillation together (a token bucket; answers are not counted); integer from 1 to 100000. Unset or invalid means no budget, as before. Set it to the provider's limit divided by the number of worker tasks."
+    },
+    "MIRABASE_LLM_CLASSIFY": {
+      "description": "Not used by this build: the developer API never runs content classification, so this setting has no effect. Leave it unset.",
+      "default": null
+    },
+    "MIRABASE_LLM_DISTILL": {
+      "description": "Selects the implementation for memory distillation and the dreaming judge: `endpoint` or unset uses the `LLM_DISTILL_*` / `LLM_*` endpoints, `none` turns it off, any other value is a plugin id (an unknown id stops startup).",
+      "default": null
+    },
+    "MIRABASE_LOG_LEVEL": {
+      "description": "Log level for the structured logger; when unset it is `info`, or `silent` when NODE_ENV is `test`.",
+      "default": "\"info\""
+    },
+    "MIRABASE_MAX_CHUNKS_PER_ENTRY": {
+      "description": "Overrides the retrieval profile's cap on chunks returned per entry; integer from 1 to 200, otherwise the profile value applies."
+    },
+    "MIRABASE_MCP_CLIENT_SESSIONS": {
+      "description": "MCP client sessions on the developer API (`on`/`off`, default on): `initialize` is answered with an `Mcp-Session-Id` that carries the client's own `clientInfo` name and version, so request logs, versions and retrieval traces record which MCP client made a call. No session state is kept; off falls back to the `User-Agent`.",
+      "default": "on"
+    },
+    "MIRABASE_MCP_DEFAULT_TOOLSETS": {
+      "description": "Toolsets `/mcp` lists to an API key without `?toolsets=`: `all` (default) or a list such as `core,memory`; needs `MIRABASE_MCP_TOOLSETS=on`. The instructions name the toolsets left out and point to `/mcp/full`; unlisted tools can still be called. An unknown name stops startup.",
+      "default": "all"
+    },
+    "MIRABASE_MCP_OAUTH": {
+      "description": "MCP OAuth 2.1 authorization server of Mirabase Cloud (`on`/`off`, default off). This build refuses to start with it on; MCP clients use an API key.",
+      "default": "off"
+    },
+    "MIRABASE_MCP_RESOURCES": {
+      "description": "MCP resources (`resources/list`, `resources/read`), which need MCP OAuth (Mirabase Cloud only); no effect in this build.",
+      "default": "same as MIRABASE_MCP_OAUTH"
+    },
+    "MIRABASE_MCP_TOOLSETS": {
+      "description": "MCP toolsets on the developer API (`on`/`off`, default on; read only while `MIRABASE_DEVELOPER_API=on`): adds `/mcp/lean` (six tools: `mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces`, `mira_history`) and `/mcp/full` next to `/mcp`. `/mcp` itself answers an API key exactly as before.",
+      "default": "on"
+    },
+    "MIRABASE_MEDIA_WORKERS": {
+      "description": "Worker loops of the recognition lane (parsing of images, audio and video: OCR and transcription); integer from 1 to 32, invalid values stop startup. Unset: 2, or 1 when the database pool cannot hold 2 with the headroom. Idle loops help the fast lane.",
+      "default": "2"
+    },
+    "MIRABASE_MEMORY_DIRECTIVES": {
+      "description": "Forget requests in /v2 conversations. `apply` (default) records them, masks and retires what they cover (undo: `POST /v2/forget-requests/{id}/undo`); `report` only records them; `off` ignores them. Only the user's own message with a forget verb counts, and a request reaches only what the batch's writer could read. MCP batches, proposal-mode agents and keys without `memory:confirm` only report.",
+      "default": "\"apply\""
+    },
+    "MIRABASE_MEMORY_DREAMING": {
+      "description": "`on` enables memory consolidation (dreaming) routes and tools; read only when the Developer API is on, and accepts only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_DREAM_D4": {
+      "description": "`on` enables the model-judged stage of memory dreaming; read only when the Developer API and MIRABASE_MEMORY_DREAMING are both on.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_DREAM_D4_RATE_PER_HOUR": {
+      "description": "Maximum model calls per tenant per hour for the model-judged dreaming stage; integer from 1 to 1000000.",
+      "default": "120"
+    },
+    "MIRABASE_MEMORY_DREAM_D4_TOKENS_PER_RUN": {
+      "description": "Estimated token budget for one model-judged dreaming run; integer from 1000 to 2000000.",
+      "default": "100000"
+    },
+    "MIRABASE_MEMORY_EVIDENCE": {
+      "description": "`on` enables evidence-based distillation of conversation batches and the matching retrieval path; read only when the Developer API is on.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_FORGETTING": {
+      "description": "Mode of the rule that erases memory tombstones nothing supports any more: `report` lists what is due and deletes nothing, `apply` erases after the retention, `off` skips the rule.",
+      "default": "\"report\""
+    },
+    "MIRABASE_MEMORY_FORGET_UNUSED": {
+      "description": "`report` lists distilled memories nobody was served within the window; they are never deleted. `off` skips the scan. It needs served counts, which only the Developer API records.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_FORGET_UNUSED_DAYS": {
+      "description": "Window of the unused-memory rule in days; integer from 1 to 3650.",
+      "default": "180"
+    },
+    "MIRABASE_MEMORY_LINKING": {
+      "description": "`on` enables the read-only relations between memories (`GET /v2/memories/{id}/related`, `POST /v2/spaces/{id}/memory/graph`, the MCP tool `mira.memory.related`); no model call; read only when the Developer API is on, and accepts only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_EXPERIENCE": {
+      "description": "`on` enables task records of the experience layer (`POST /v2/spaces/{id}/tasks`, the user-writable prefix `/.mirabase/tasks/`): a structured agent trace becomes deterministic steps in a versioned file, with no model call; read only when the Developer API is on, and accepts only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_PROFILE": {
+      "description": "`on` enables the profile of a Space (`GET /v2/spaces/{id}/profile`, `/.mirabase/memory/PROFILE.md`, the MCP tool `mira.profile.get`), a view of existing memories with no model call; read only when the Developer API is on, and accepts only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MEMORY_STALE_GRACE_MINUTES": {
+      "description": "How long a memory may stay in effect after an edit removed its quote from the source while no new distillation has replaced it; then it is retired. Integer from 0 to 525600 minutes.",
+      "default": "360"
+    },
+    "MIRABASE_MEMORY_TOMBSTONE_RETENTION_DAYS": {
+      "description": "How long a retired memory is kept as a tombstone before its text and user state are erased; integer from 0 to 3650 days.",
+      "default": "30"
+    },
+    "MIRABASE_METRICS_DEPLOYMENT": {
+      "description": "Value of the single `Deployment` dimension on the queue and provider metrics, for example `mirabase-prod`. Setting it turns the CloudWatch EMF metrics on (`Mirabase/Jobs`: `QueueBacklog`, `QueueBacklogPerWorker`, `OldestQueuedJobAgeSeconds`; `Mirabase/Providers`: `ProviderCalls`, `ProviderErrors`; details in `Mirabase/Queue`)."
+    },
+    "MIRABASE_KNOWLEDGE_MAP": {
+      "description": "`on` enables the knowledge layer: the map, items, item by id and table aggregate under `/v2/spaces/{id}/knowledge` and `/v2/knowledge/items`, `/.mirabase/knowledge/INDEX.md` and the source dossier (`GET /v2/entries/{id}/dossier`); no model call. Read only when the Developer API is on; only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_DOSSIER_PROVIDER_NAMES": {
+      "description": "`on` makes the source dossier (`GET /v2/entries/{id}/dossier`, with MIRABASE_KNOWLEDGE_MAP) name the provider and model of each processing call; `off` gives only a neutral label (`ocr`, `transcription`, `embedding:<dimensions>`, `distill`, …). Read only when the Developer API is on; only `on` or `off`.",
+      "default": "\"off\""
+    },
+    "MIRABASE_MIGRATION_DATABASE_URL": {
+      "description": "Direct PostgreSQL connection URL used by migration and operations commands, which refuse to run without it."
+    },
+    "MIRABASE_MIGRATION_PLAN_ONLY": {
+      "description": "The literal `1` makes the rolling migration command only check and list pending migrations without executing them."
+    },
+    "MIRABASE_OBJECT_STORE_ACCESS_KEY_ID": {
+      "description": "Static access key ID for the S3-compatible object store; must be set together with MIRABASE_OBJECT_STORE_SECRET_ACCESS_KEY, otherwise the default credential chain is used."
+    },
+    "MIRABASE_OBJECT_STORE_BUCKET": {
+      "description": "Bucket name for the S3-compatible object store; without it the object store is unavailable."
+    },
+    "MIRABASE_OBJECT_STORE_DRIVER": {
+      "description": "Object store driver: `s3` (default) for AWS S3 or an S3-compatible store, or `local` for a directory on this machine (`MIRABASE_OBJECT_STORE_LOCAL_DIR`, the starter); any other value makes the object store configuration invalid."
+    },
+    "MIRABASE_OBJECT_STORE_ENDPOINT": {
+      "description": "Optional custom endpoint URL for the S3-compatible object store."
+    },
+    "MIRABASE_OBJECT_STORE_FORCE_PATH_STYLE": {
+      "description": "`true` forces path-style addressing for the S3-compatible object store; any other set value disables it."
+    },
+    "MIRABASE_OBJECT_STORE_KEY_SECRET": {
+      "description": "HMAC secret used to derive object keys; needed in every object store mode, and without it the object store is unavailable. With the `local` driver it also signs upload and download URLs. Use a random value of at least 32 characters (`openssl rand -hex 32`): the open-source server does not start with a shorter or repetitive one."
+    },
+    "MIRABASE_OBJECT_STORE_LOCAL_DIR": {
+      "description": "Directory of the `local` object store driver (`MIRABASE_OBJECT_STORE_DRIVER=local`); required with it. Put it on a volume that outlives the container. One machine only: there is no replication."
+    },
+    "MIRABASE_OBJECT_STORE_MAX_BYTES": {
+      "description": "Per-file upload size limit in bytes for non-video files; must be a positive integer.",
+      "default": "104857600"
+    },
+    "MIRABASE_OBJECT_STORE_PUBLIC_ENDPOINT": {
+      "description": "HTTPS endpoint at which clients reach the S3-compatible store, when the engine reaches it under another name (`MIRABASE_OBJECT_STORE_ENDPOINT` on a private network); upload, `content-url` and export download URLs are signed for it. Unset: they are signed for `MIRABASE_OBJECT_STORE_ENDPOINT`."
+    },
+    "MIRABASE_OBJECT_STORE_REGION": {
+      "description": "Explicit region for the S3-compatible object store; `auto` is rejected, and without it the object store is unavailable."
+    },
+    "MIRABASE_OBJECT_STORE_SECRET_ACCESS_KEY": {
+      "description": "Static secret access key for the S3-compatible object store; must be set together with MIRABASE_OBJECT_STORE_ACCESS_KEY_ID."
+    },
+    "MIRABASE_OCR": {
+      "description": "OCR implementation: unset or `command` uses `MIRABASE_OCR_CMD`, `none` turns it off, any other value is a plugin id. See `docs/providers.md`.",
+      "default": "\"command\""
+    },
+    "MIRABASE_OCR_API_KEY": {
+      "description": "API key for `MIRABASE_OCR_BASE_URL`; defaults to `LLM_API_KEY`."
+    },
+    "MIRABASE_OCR_BASE_URL": {
+      "description": "OpenAI-compatible base URL of the vision model that `dist/recognition/openai-cli.js ocr` sends images and scanned PDF pages to; defaults to `LLM_BASE_URL`."
+    },
+    "MIRABASE_OCR_CMD": {
+      "description": "Host command the engine runs to recognise text in images and scanned PDFs; when unset, native OCR is skipped."
+    },
+    "MIRABASE_OCR_CONCURRENCY": {
+      "description": "Concurrent OCR host commands per process; positive integer, invalid values fall back to MIRABASE_RECOGNITION_CONCURRENCY.",
+      "default": "MIRABASE_RECOGNITION_CONCURRENCY"
+    },
+    "MIRABASE_OCR_MAX_TOTAL_PAGES": {
+      "description": "Maximum total PDF pages sent to OCR for one document; positive integer, invalid values use the default.",
+      "default": "200"
+    },
+    "MIRABASE_OCR_MODEL": {
+      "description": "Vision model for `dist/recognition/openai-cli.js ocr`; defaults to `LLM_MODEL`."
+    },
+    "MIRABASE_OCR_PAGES_PER_SLICE": {
+      "description": "Number of PDF pages sent to the OCR command per slice; positive integer, invalid values use the default.",
+      "default": "8"
+    },
+    "MIRABASE_OPERATOR_NOTIFY_EMAIL": {
+      "description": "Operator notifications (new developer accounts, billing notices, the hourly alarm digest; cost alerts when enabled): one email address; needs `MIRABASE_EMAIL_FROM` and `MIRABASE_SES_REGION` (local `MIRABASE_EMAIL_DELIVERY=log` only logs). Unset by default (off); the target is still a placeholder the owner sets."
+    },
+    "MIRABASE_OPERATOR_NOTIFY_KINDS": {
+      "description": "Operator notifications: comma-separated kinds to send (for example `ops.alarm_digest`). Unset sends every kind; an unknown kind fails startup."
+    },
+    "MIRABASE_OPERATOR_NOTIFY_WEBHOOK_SECRET": {
+      "description": "Operator notifications: when set, the webhook carries `X-Mirabase-Timestamp: <unix seconds>` and `X-Mirabase-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of t + \".\" + body>` (the customer-webhook scheme); receivers reject timestamps more than 5 minutes off."
+    },
+    "MIRABASE_OPERATOR_NOTIFY_WEBHOOK_URL": {
+      "description": "Operator notifications (new developer accounts and cost alerts share it): https URL that receives a JSON POST `{kind, subject, text, data, sent_at}`; `text` displays in chat webhooks. Unset by default (off); the target is still a placeholder the owner sets."
+    },
+    "MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE": {
+      "description": "Expired uploads claimed per orphan-upload cleanup pass; integer from 1 to 100, required when a cloud worker is enabled."
+    },
+    "MIRABASE_ORPHAN_UPLOAD_CLEANUP_INTERVAL_SECONDS": {
+      "description": "Interval between orphan-upload cleanup passes, in seconds; integer from 60 to 86400, required when a cloud worker is enabled."
+    },
+    "MIRABASE_OUTPUT_FORMAT": {
+      "description": "Read by the recognition command; `json` makes OCR output structured JSON instead of plain text, and the engine sets it when invoking the command."
+    },
+    "MIRABASE_PG_DENSE_MAX_POINTS": {
+      "description": "Most chunks one query may score with `MIRABASE_PG_DENSE_SEARCH=on` (100–1000000); also bounds the vector cache. A larger scope fails the dense branch and recall reports a degraded, text-only result.",
+      "default": "50000"
+    },
+    "MIRABASE_PG_DENSE_SEARCH": {
+      "description": "`on` serves semantic candidates by exact search over the built-in projection table, with no vector index; requires `MIRABASE_SEARCH_PROJECTION_STORE=pg`. `off` (default) leaves recall text-only on that store. Any other value stops startup.",
+      "default": "\"off\""
+    },
+    "MIRABASE_PORT": {
+      "description": "TCP port the engine HTTP server listens on."
+    },
+    "MIRABASE_PROJECTION_PENDING_REQUEUE_SECONDS": {
+      "description": "Seconds a search projection intent may stay pending without a live job before a worker gives it a new one (60–86400, default 300); a dead intent waits six times as long. `0` turns the sweep off. The sweep runs every 30 seconds and reads only the ledger; full reconciliation still handles drift in the index itself.",
+      "default": "300"
+    },
+    "MIRABASE_PROJECTION_RECONCILE_INTERVAL_SECONDS": {
+      "description": "Interval between search-projection reconciliation runs, in seconds; `0` disables it, otherwise an integer from 60 to 86400.",
+      "default": "21600"
+    },
+    "MIRABASE_PROVIDER_PLUGINS": {
+      "description": "Comma-separated absolute paths of provider plugin modules loaded at startup (self-hosted only; they run inside the engine). See `docs/providers.md`."
+    },
+    "MIRABASE_PROVIDER_USAGE_FILE": {
+      "description": "Path of a temporary file where the recognition command appends one JSON line per provider call; set by the engine for each run."
+    },
+    "MIRABASE_PUBLIC_BASE_URL": {
+      "description": "Public base URL of this deployment's developer API, such as `https://kb.example.com`: the base URL `/llms.txt` names and the guide every error's `remediation.doc_url` points at. Unset: the hosted service's URL on the hosted build, relative links (`/llms.txt`) on the open build; never taken from the request."
+    },
+    "MIRABASE_QDRANT_API_KEY": {
+      "description": "API key for the Qdrant search-projection backend; required when NODE_ENV is `production` and Qdrant is selected."
+    },
+    "MIRABASE_QDRANT_CENTROID_COLLECTION": {
+      "description": "Qdrant collection name for entry and version centroids; required when NODE_ENV is `production` and Qdrant is selected.",
+      "default": "\"mirabase_projection_centroid\""
+    },
+    "MIRABASE_QDRANT_COLLECTION": {
+      "description": "Qdrant collection name for chunk projection points; required when NODE_ENV is `production` and Qdrant is selected.",
+      "default": "\"mirabase_projection\""
+    },
+    "MIRABASE_QDRANT_URL": {
+      "description": "Base URL of the Qdrant server; required when MIRABASE_SEARCH_PROJECTION_STORE is `qdrant`, and must be https unless it is a loopback address."
+    },
+    "MIRABASE_QUEUE_METRICS_EMF": {
+      "description": "Which queue metrics are written: `on` all of them; `contract` only the five that autoscaling and the alarms read, without the per-stage `Mirabase/Queue` namespace (100–200 billed metric sets); `off` none. Default: `on` when `MIRABASE_METRICS_DEPLOYMENT` is set. `on` or `contract` without it, or any other value, fails at startup."
+    },
+    "MIRABASE_QUEUE_METRICS_INTERVAL_SECONDS": {
+      "description": "Seconds between metric emissions (10–60, default 60).",
+      "default": "60"
+    },
+    "MIRABASE_RECOGNITION_CACHE_DIR": {
+      "description": "Directory for cached audio-chunk transcription results; defaults to a folder under the system temporary directory."
+    },
+    "MIRABASE_RECOGNITION_CONCURRENCY": {
+      "description": "Maximum concurrent recognition command runs, applied separately to OCR and to speech recognition; positive integer.",
+      "default": "2"
+    },
+    "MIRABASE_REQUEST_METRICS_EMF": {
+      "description": "`on` writes request-duration percentiles (p50, p95, p99), request and 5xx counts as CloudWatch EMF in `Mirabase/Requests`, by `Deployment` and seven fixed route groups (answers on their own): at most 35 billed metric sets. Off unless `on`; `on` needs `MIRABASE_METRICS_DEPLOYMENT`, and any other value fails at startup.",
+      "default": "off"
+    },
+    "MIRABASE_REQUEST_METRICS_INTERVAL_SECONDS": {
+      "description": "Seconds between request-metric emissions (10–60, default 60).",
+      "default": "60"
+    },
+    "MIRABASE_RERANK": {
+      "description": "Selects the reranker: `jina`, `dashscope` (needs `DASHSCOPE_API_KEY`), `openai` or `tei` (need `MIRABASE_RERANK_URL`), `none`, a plugin id, or `auto` (rerank only when a Jina key is set); the retired value `cohere` fails startup.",
+      "default": "\"auto\""
+    },
+    "MIRABASE_RERANK_API_KEY": {
+      "description": "API key for the self-hosted reranker (`MIRABASE_RERANK=openai` or `tei`), sent as a bearer token; optional for servers that need none."
+    },
+    "MIRABASE_RERANK_BATCH_LIMIT": {
+      "description": "Most candidates sent in one request to the `openai` or `tei` reranker; more go in parallel requests whose scores are merged. Integer from 1 to 1000; default 32 for `tei` (its default batch limit) and the whole pool for `openai`.",
+      "default": null
+    },
+    "MIRABASE_RERANK_FAILOVER_AFTER_MS": {
+      "description": "Milliseconds to wait for the primary reranker before cancelling it and asking the fallback; integer from 100 up to the rerank timeout, other values fail startup.",
+      "default": "1500"
+    },
+    "MIRABASE_RERANK_FALLBACK": {
+      "description": "Optional second reranker used when the primary one errors or is slow: `dashscope` (needs `DASHSCOPE_API_KEY`) or `jina` (needs `JINA_API_KEY`); unset or `none` keeps a single reranker. Must differ from the primary model."
+    },
+    "MIRABASE_RERANK_FALLBACK_API_KEY": {
+      "description": "API key for the fallback reranker when it is `openai` or `tei`, sent as a bearer token; optional."
+    },
+    "MIRABASE_RERANK_FALLBACK_BATCH_LIMIT": {
+      "description": "Same as MIRABASE_RERANK_BATCH_LIMIT for the fallback reranker.",
+      "default": null
+    },
+    "MIRABASE_RERANK_FALLBACK_MODEL": {
+      "description": "Model name for the fallback reranker; defaults to `qwen3-rerank` for DashScope and `jina-reranker-v3.5` for Jina."
+    },
+    "MIRABASE_RERANK_FALLBACK_URL": {
+      "description": "Full URL of the fallback reranker's endpoint (`MIRABASE_RERANK_FALLBACK`); required when the fallback is `openai` or `tei`."
+    },
+    "MIRABASE_RERANK_MIN_SCORE": {
+      "description": "Minimum reranker relevance score, from 0 to 1, for a hit to be kept; `off` or `none` removes the floor.",
+      "default": "0.1"
+    },
+    "MIRABASE_RERANK_MODEL": {
+      "description": "Model name sent to the primary reranker (default `jina-reranker-v3.5` for Jina, `qwen3-rerank` for DashScope); retired Cohere model names fail startup.",
+      "default": "\"jina-reranker-v3.5\""
+    },
+    "MIRABASE_RERANK_PARALLEL_BATCH": {
+      "description": "Splits a rerank pool into requests of at most this many candidates sent at once; integer 2-1000, unset sends the pool in one request. Unset by default: a listwise reranker can score a candidate differently next to other candidates, so turn it on only after an A/B with the real reranker. Invalid values fail startup."
+    },
+    "MIRABASE_RERANK_POOL": {
+      "description": "Number of fused candidates sent to the reranker; integer from 1 to 200, invalid values use the default.",
+      "default": "24"
+    },
+    "MIRABASE_RERANK_RETURN": {
+      "description": "Number of results requested back from the reranker; `pool`, `all` or unset returns the whole pool, and a number is capped at the pool size."
+    },
+    "MIRABASE_RERANK_URL": {
+      "description": "Full URL of the rerank endpoint: required for `MIRABASE_RERANK=openai` and `tei`, overrides the default for `jina` and `dashscope`. Unset keeps the built-in URLs."
+    },
+    "MIRABASE_RETRIEVAL_PROFILES": {
+      "description": "Retrieval profiles for the developer API: inline JSON or an absolute path to a JSON file (`mirabase.retrieval-profiles/1`). Invalid configuration fails startup. See `docs/providers.md`."
+    },
+    "MIRABASE_ROLE": {
+      "description": "Roles this process runs: `all`, or a comma-separated list of `ingest`, `worker` and `retriever`; unknown or mixed values fail startup.",
+      "default": "\"all\""
+    },
+    "MIRABASE_RUNTIME_METRICS_EMF": {
+      "description": "`on` writes event-loop delay and database-pool metrics (namespace `Mirabase/Runtime`, dimensions `Deployment` and `Role`) as CloudWatch EMF once a minute; needs `MIRABASE_METRICS_DEPLOYMENT`.",
+      "default": "off"
+    },
+    "MIRABASE_SEARCH_PROJECTION_STORE": {
+      "description": "Selects the search projection backend: `off`, `pg` (alias `on`) or `qdrant`; any other value fails startup.",
+      "default": "\"off\""
+    },
+    "MIRABASE_SECRETS_STDIN": {
+      "description": "The literal `1` makes the engine read provider secrets as a JSON envelope from standard input, replacing those keys in the environment."
+    },
+    "MIRABASE_SERVER_TIMING": {
+      "description": "`on` adds a `Server-Timing` header with the request's phase timings (fixed phase names only, such as `write.commit`, `retrieval.rerank`); the access log line carries the same phases as `phases` either way. Default off.",
+      "default": "off"
+    },
+    "MIRABASE_SERVICE_DIGEST": {
+      "description": "Release image digest in `sha256:<64 hex>` form, reported as `release_digest` in the service discovery document; malformed values are ignored."
+    },
+    "MIRABASE_SES_REGION": {
+      "description": "Region of the email service that sends operator notification emails (`MIRABASE_OPERATOR_NOTIFY_EMAIL`); required with it."
+    },
+    "MIRABASE_SIDE_LLM_ENABLE_THINKING": {
+      "description": "`on` or `off`: sends `enable_thinking` (DashScope's OpenAI-compatible field) on classification, summary and memory-distillation calls only, to the endpoints that speak the `openai` protocol; an endpoint of another protocol is left as it is, and answers are unaffected. Unset sends nothing, as before; other values stop startup."
+    },
+    "MIRABASE_SIDE_LLM_MAX_TOKENS": {
+      "description": "Output token cap for classification, summary and memory-distillation calls only, integer from 256 to 8192; other values stop startup. Unset keeps 8192."
+    },
+    "MIRABASE_SNAPSHOT_ALLOW_SPECIAL_USE_RANGES": {
+      "description": "Lets URL capture reach ranges it refuses by default: `benchmark` (198.18.0.0/15, fake-IP proxies), `cgnat` (100.64.0.0/10, Tailscale) or `1` for both. It weakens the internal-address check: behind a fake-IP proxy the engine cannot tell internal names from public ones. Cloud metadata addresses stay blocked. See Network and security in docs/self-hosting.md."
+    },
+    "MIRABASE_SOURCE_PROFILES": {
+      "description": "`on` enables source-type profiles, such as episode and fact distillation for chat sources; any other value leaves them off."
+    },
+    "MIRABASE_STARTER_TENANT": {
+      "description": "Tenant that the starter (`node dist/starter/main.js`) opens on its first start, when it also writes the root key; later starts keep the tenant already in the database.",
+      "default": "\"local\""
+    },
+    "MIRABASE_STORAGE_ROOT": {
+      "description": "Root directory for engine file storage; required when MIRABASE_SECRETS_STDIN is `1`, otherwise a development default is used."
+    },
+    "MIRABASE_SUMMARIZE_CONCURRENCY": {
+      "description": "Sections of a long document summarized in parallel; integer from 1 to 8, invalid values fall back to the default.",
+      "default": "4"
+    },
+    "MIRABASE_TENANT": {
+      "description": "Default tenant ID the engine process is created with when no tenant override is supplied.",
+      "default": "\"tenant_local\""
+    },
+    "MIRABASE_TENANT_MAX_RUNNING": {
+      "description": "Jobs one tenant may run at once across all workers while another tenant has jobs waiting; integer from 1 to 1024, invalid values stop startup. A tenant alone uses every worker.",
+      "default": "three quarters of MIRABASE_WORKERS, at least 1"
+    },
+    "MIRABASE_TIME_ANCHORS": {
+      "description": "`on` writes the resolved date next to relative time words in stamped conversation evidence (answer and rendered context) and dates an answer item by its first message; `off` leaves the text as stored.",
+      "default": "\"on\""
+    },
+    "MIRABASE_TOP_K": {
+      "description": "Default number of retrieval results when the caller gives no `top_k`; integer from 1 to 50.",
+      "default": "8"
+    },
+    "MIRABASE_TRUSTED_EDGE": {
+      "description": "Proxy in front of the load balancer whose client address the engine trusts: `off` reads only `X-Forwarded-For` (unchanged); `cloudflare` uses `CF-Connecting-IP` when the load balancer's peer is in Cloudflare's ranges and the request carries MIRABASE_EDGE_SECRET in `x-mirabase-edge`, else `unknown`. Same consumers as MIRABASE_CLIENT_IP_HOPS.",
+      "default": "\"off\""
+    },
+    "MIRABASE_TRUSTED_MEMORY_WRITE_KEY": {
+      "description": "Shared key callers must send in the `x-mirabase-memory-write-key` header to write trusted memories; when unset those writes return 403."
+    },
+    "MIRABASE_UPLOAD_ALLOW_VIDEO_MEDIA_TYPE": {
+      "description": "The literal `false` removes video media types from the upload allowlist; any other value leaves video uploads allowed."
+    },
+    "MIRABASE_UPSTREAM_KEEPALIVE_MS": {
+      "description": "Milliseconds an idle connection to the embedding, rerank, model and vector-index hosts is kept for reuse; integer from 0 to 600000, where `0` turns connection reuse back to the runtime default (about 4 seconds). Keep it below the idle timeout of any load balancer on the way.",
+      "default": "30000"
+    },
+    "MIRABASE_UPSTREAM_MAX_CONNECTIONS": {
+      "description": "Maximum connections this process keeps open to one upstream origin (embedding, rerank, model, vector index); integer from 1 to 1024. Requests over the limit wait for a free connection.",
+      "default": "64"
+    },
+    "MIRABASE_WEB_SEARCH": {
+      "description": "Not used by this build: the developer API never searches the web. Leave it unset.",
+      "default": "\"tinyfish\""
+    },
+    "MIRABASE_WHISPER_CMD": {
+      "description": "Host command the engine runs to transcribe audio; when unset, audio files cannot be transcribed."
+    },
+    "MIRABASE_WORKERS": {
+      "description": "Worker loops of the fast lane, which makes content searchable (text parsing, embedding, publishing, vector projection, snapshots, deletions); integer from 1 to 16. The database pool must hold the loops of all three lanes plus 4.",
+      "default": "4"
+    },
+    "MIRABASE_WORKER_DRAIN_SECONDS": {
+      "description": "On SIGTERM a worker stops claiming and lets running jobs finish for up to this many seconds (0–600, default 25); jobs still running then go back on the queue without using up an attempt. Keep it below the orchestrator's stop timeout: 110 with an ECS `stopTimeout` of 120.",
+      "default": "25"
+    },
+    "NODE_ENV": {
+      "description": "`production` makes Qdrant settings and the account-memory key mandatory; `test` silences logging unless MIRABASE_LOG_LEVEL is set."
+    },
+    "TINYFISH_API_KEY": {
+      "description": "Not used by this build: the developer API never searches the web. Leave it unset."
+    }
+  },
+  "undescribed": [],
+  "hostedOnly": [
+    "MIRABASE_CONSOLE_ORIGIN",
+    "MIRABASE_DEVELOPER_ACCOUNT_APPROVAL",
+    "MIRABASE_DEVELOPER_BILLING",
+    "MIRABASE_DEVELOPER_CONSOLE_READ_RPM",
+    "MIRABASE_DEVELOPER_CONSOLE_WRITE_RPM",
+    "MIRABASE_DEVELOPER_ROOT_TENANT",
+    "MIRABASE_DEVELOPER_SIGNUP_MODE",
+    "MIRABASE_DEVELOPER_TEAM_INVITATIONS_PER_DAY",
+    "MIRABASE_DEVELOPER_TEAM_MEMBERS",
+    "MIRABASE_DEVELOPER_TEAM_PENDING_INVITATIONS",
+    "MIRABASE_MCP_OAUTH",
+    "MIRABASE_MCP_RESOURCES"
+  ]
+}

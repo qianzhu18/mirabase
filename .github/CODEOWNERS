@@ -1,0 +1,5 @@
+# Code owners: GitHub requests a review from these people when a pull request touches the matching paths.
+# The last matching line wins. The project has one maintainer for now (MAINTAINERS.md), who owns every path. Lines per
+# area (engine, SDKs, release configuration) come back when there is a maintainer per area.
+
+*                               @wanikua

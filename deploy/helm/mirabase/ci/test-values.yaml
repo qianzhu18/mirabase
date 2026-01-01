@@ -1,0 +1,33 @@
+# Values used by `helm lint` and `helm template` in CI. Not a deployment.
+publicBaseUrl: https://kb.example.com
+secret:
+  values:
+    MIRABASE_DATABASE_URL: postgres://mirabase_runtime:x@db.example.internal:5432/mirabase?sslmode=verify-full
+    MIRABASE_JOB_NOTIFY_DATABASE_URL: postgres://mirabase_runtime:x@db.example.internal:5432/mirabase?sslmode=verify-full
+    MIRABASE_API_KEY: example-operator-key-not-a-secret-replace-me
+    MIRABASE_OBJECT_STORE_KEY_SECRET: example-object-store-signing-key-replace-me
+    MIRABASE_ACCOUNT_MEMORY_KEY_SECRET: example-memory-key-not-a-secret-replace-me
+    MIRABASE_QDRANT_API_KEY: example-vector-index-key
+migrationSecret:
+  values:
+    MIRABASE_MIGRATION_DATABASE_URL: postgres://mirabase_owner:x@db.example.internal:5432/mirabase?sslmode=verify-full
+    MIRABASE_DATABASE_URL: postgres://mirabase_runtime:x@db.example.internal:5432/mirabase?sslmode=verify-full
+config:
+  MIRABASE_OBJECT_STORE_ENDPOINT: https://objects.example.internal
+  MIRABASE_OBJECT_STORE_REGION: us-east-1
+  MIRABASE_OBJECT_STORE_BUCKET: mirabase
+  MIRABASE_QDRANT_URL: https://vectors.example.internal:6333
+ingress:
+  enabled: true
+  className: nginx
+  host: kb.example.com
+  tls:
+    - hosts: [kb.example.com]
+      secretName: mirabase-tls
+networkPolicy:
+  enabled: true
+  from:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+api:
+  autoscaling:
+    enabled: true

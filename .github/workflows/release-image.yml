@@ -1,0 +1,388 @@
+# Builds, scans, tries, signs and publishes the engine image (amd64 and arm64) to the GitHub container registry. Called
+# by release.yml for every release tag, next to the package jobs: the image waits for no package approval.
+#
+# Nothing gets a public name before it is checked. In this order:
+#
+#   plan    the tag matches the source; the version is not in the registry yet
+#   check   per platform, on a runner of that platform, with a read-only token: build, secret scan of every layer,
+#           vulnerability scan, the README quickstart on the built image. The image leaves the job as a file, and its
+#           SHA-256 as an output that index checks the file against
+#   index   the first job that can push, and the only one that can sign; it runs no scanner and no build: it copies the two checked
+#           images to the registry by digest, joins them into one multi-platform index under the tag build-<commit>
+#           (not a release: nothing refers to it), signs the index (cosign, keyless), attests its provenance and
+#           verifies the signature
+#   smoke   per platform: pulls the index by digest without logging in, then runs the README quickstart on it
+#   tag     X.Y.Z, and for final releases X.Y and latest, all pointing at the signed digest
+#
+# The vulnerability gate is Trivy, a pinned binary checked against its published checksum: a fixable finding of
+# severity CRITICAL or HIGH stops the release (SECURITY.md, "Published images").
+#
+# A failed scan, signature or pull therefore leaves no X.Y.Z, no X.Y and no latest, and the same version can be
+# released again from a re-run ("Re-run failed jobs"). What a failed run leaves behind is at most build-<commit> tags;
+# delete them from the package page if you like. An X.Y.Z already in the registry is never
+# replaced. Deploy by digest: release.yml adds it to the release notes.
+#
+# Release candidates (X.Y.Z-rc.N) get only their own tag. Run by hand (workflow_dispatch) this is a dry run on any
+# branch: plan and check for both platforms, with every scan and the quickstart, and nothing is pushed.
+#
+# Actions are pinned to full commit SHAs (the comment names the tag); Dependabot proposes updates.
+name: release-image
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version without the v (e.g. 0.11.0)"
+        required: true
+        type: string
+    secrets:
+      MIRABASE_RELEASE_SCAN_RULES:
+        description: "Deployment-specific gitleaks rules for the release scan (scripts/publish/release-scan.sh)"
+        required: false
+    outputs:
+      digest:
+        description: "Digest of the published multi-platform index"
+        value: ${{ jobs.tag.outputs.digest }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-${{ inputs.version || 'dry-run' }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/mirabase-engine
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      moving_tags: ${{ steps.plan.outputs.moving_tags }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Version from the tag matches the source
+        id: plan
+        env:
+          version: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = push ] && [ -n "$version" ]; then
+            publish=true
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME is not v$version" >&2; exit 1; }
+          else
+            publish=false
+            version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' apps/mirabase-engine/package.json)
+            echo "Dry run of $version from $GITHUB_REF_NAME: nothing is pushed." >>"$GITHUB_STEP_SUMMARY"
+          fi
+          grep -q "\"version\": \"$version\"" apps/mirabase-engine/package.json || { echo "package.json does not say $version" >&2; exit 1; }
+          moving_tags=""
+          if [[ "$version" != *-rc.* ]]; then moving_tags="${version%.*} latest"; fi
+          {
+            echo "version=$version"
+            echo "publish=$publish"
+            echo "moving_tags=$moving_tags"
+          } >>"$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: steps.plan.outputs.publish == 'true'
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The version is not in the registry yet
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          version: ${{ steps.plan.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "$IMAGE:$version is already published; an image tag is never pushed twice" >&2
+            exit 1
+          fi
+
+  check:
+    name: Build, scan and try (${{ matrix.arch }})
+    needs: plan
+    strategy:
+      # One platform failing must not hide what the other would have shown: the checks after the failure never run.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            trivy_asset: Linux-64bit
+            trivy_sha256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            trivy_asset: Linux-ARM64
+            trivy_sha256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    # Read-only: this job runs the scanners and the image itself, so it holds nothing that could push or sign.
+    permissions:
+      contents: read
+    # The SHA-256 of each exported file, one output per platform (each matrix leg sets its own): index pushes only the
+    # files it was given. Any job of the calling run can replace an artifact, and release.yml runs one that executes
+    # code it does not pin (integrations-check).
+    outputs:
+      amd64: ${{ steps.file.outputs.amd64 }}
+      arm64: ${{ steps.file.outputs.arm64 }}
+    env:
+      LOCAL: mirabase-engine:release-${{ matrix.arch }}
+      TRIVY_VERSION: 0.77.0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Built once and loaded into the local daemon; every check below runs on these bytes. The export at the end of
+      # this job repeats the build with the same builder, inputs and labels, so it takes every layer from the cache.
+      - name: Build (loaded locally)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/mirabase-engine/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          push: false
+          tags: ${{ env.LOCAL }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-2.0 AND OFL-1.1
+          provenance: false
+          sbom: false
+      - name: Install the release scanners (pinned, checksum verified)
+        run: |
+          scripts/publish/install-scanners.sh "$RUNNER_TEMP/scanners"
+          echo "$RUNNER_TEMP/scanners" >>"$GITHUB_PATH"
+      - name: Scan every image layer for secrets and internal data (blocks the release)
+        env:
+          MIRABASE_RELEASE_SCAN_RULES: ${{ secrets.MIRABASE_RELEASE_SCAN_RULES }}
+        run: scripts/publish/release-scan.sh --out "$RUNNER_TEMP/scan" --image "$LOCAL"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-scan-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/scan/SUMMARY.md
+      # The Trivy binary of one release, checked against the checksum recorded here; no action and no install script.
+      - name: Install Trivy (pinned, checksum verified)
+        env:
+          ASSET: trivy_${{ env.TRIVY_VERSION }}_${{ matrix.trivy_asset }}.tar.gz
+          SHA256: ${{ matrix.trivy_sha256 }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ASSET" "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/$ASSET"
+          echo "$SHA256  $RUNNER_TEMP/$ASSET" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy" && tar -xzf "$RUNNER_TEMP/$ASSET" -C "$RUNNER_TEMP/trivy" trivy
+      - name: Scan for known vulnerabilities (fails on fixable critical or high findings)
+        run: |
+          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$LOCAL"
+      - name: The README quickstart on the built image
+        # The embedding model is off here (MIRABASE_EMBEDDING=hash): this job checks the engine image, and the model's
+        # 610 MiB download depends on the network, not on Mirabase (ci.yml checks the model). The other images are pulled
+        # before the clock starts for the same reason.
+        env:
+          MIRABASE_IMAGE: ${{ env.LOCAL }}
+          MIRABASE_EMBEDDING: hash
+        run: |
+          docker compose -f compose.quickstart.yml pull --quiet postgres embed-model embeddings
+          timeout 180 scripts/quickstart-smoke.sh --down
+      - name: Export the checked image as a file (with SBOM and provenance)
+        if: needs.plan.outputs.publish == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/mirabase-engine/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=oci,dest=${{ runner.temp }}/image-${{ matrix.arch }}.tar
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-2.0 AND OFL-1.1
+          # The SBOM attestation lists every package in the image with its license; /app/NOTICE summarises them.
+          sbom: true
+          provenance: mode=max
+      - name: Digest of the exported file
+        id: file
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: echo "$ARCH=$(sha256sum "$RUNNER_TEMP/image-$ARCH.tar" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: needs.plan.outputs.publish == 'true'
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  index:
+    name: Push by digest, index, signature and attestation
+    needs: [plan, check]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing
+      attestations: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+      - name: The files are the ones the check jobs exported
+        env:
+          AMD64: ${{ needs.check.outputs.amd64 }}
+          ARM64: ${{ needs.check.outputs.arm64 }}
+        run: printf '%s  images/image-amd64.tar\n%s  images/image-arm64.tar\n' "$AMD64" "$ARM64" | sha256sum --check --strict -
+      # skopeo comes with the runner image. It copies each file as it is (the image, its SBOM and its provenance) and
+      # fails rather than change a digest; the tags build-<commit>-<platform> are not releases.
+      - name: Push the checked images by digest
+        id: push
+        run: |
+          for arch in amd64 arm64; do
+            file="images/image-$arch.tar"
+            digest=$(tar -xOf "$file" index.json | jq -er '.manifests[0].digest')
+            skopeo copy --all --preserve-digests "oci-archive:$file" "docker://$IMAGE:build-$GITHUB_SHA-$arch"
+            have=$(docker buildx imagetools inspect "$IMAGE:build-$GITHUB_SHA-$arch" --format '{{json .Manifest}}' | jq -er .digest)
+            [ "$have" = "$digest" ] || { echo "linux/$arch was pushed as $have, not as the checked $digest" >&2; exit 1; }
+            echo "$arch=$digest" >>"$GITHUB_OUTPUT"
+          done
+      - name: One index for both platforms (tag build-<commit>, not a release)
+        id: index
+        env:
+          AMD64: ${{ steps.push.outputs.amd64 }}
+          ARM64: ${{ steps.push.outputs.arm64 }}
+        run: |
+          staging="$IMAGE:build-$GITHUB_SHA"
+          docker buildx imagetools create -t "$staging" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker buildx imagetools inspect "$staging" --format '{{json .Manifest}}' >index.json
+          digest=$(jq -er .digest index.json)
+          for arch in amd64 arm64; do
+            jq -e --arg arch "$arch" '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch)] | length == 1' index.json >/dev/null \
+              || { echo "the index has no linux/$arch image" >&2; exit 1; }
+          done
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - name: Sign the index
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+      - name: The signature verifies
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: |
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity-regexp "^${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/\.github/workflows/release-image\.yml@refs/tags/v" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+
+  smoke:
+    name: Anonymous pull and quickstart (${{ matrix.arch }})
+    needs: [plan, index]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Logged out on purpose: this is what someone who just cloned the repository does. A package is private when
+      # the registry first creates it, so the first release stops here until its visibility is changed
+      # (docs/releasing.md, "One-time setup"); then re-run the failed jobs.
+      - name: Pull the index by digest without logging in
+        env:
+          MIRABASE_IMAGE: ${{ env.IMAGE }}@${{ needs.index.outputs.digest }}
+        run: |
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          if ! docker pull "$MIRABASE_IMAGE"; then
+            echo "::error::$MIRABASE_IMAGE cannot be pulled anonymously. Make the package public (docs/releasing.md, One-time setup), then re-run the failed jobs."
+            exit 1
+          fi
+      - name: The README quickstart against the published image, within 60 seconds
+        # The embedding model is off here (MIRABASE_EMBEDDING=hash): this job checks the engine image, and the model's
+        # 610 MiB download depends on the network, not on Mirabase (ci.yml checks the model). The other images are pulled
+        # before the clock starts for the same reason.
+        env:
+          MIRABASE_IMAGE: ${{ env.IMAGE }}@${{ needs.index.outputs.digest }}
+          MIRABASE_EMBEDDING: hash
+        run: |
+          docker compose -f compose.quickstart.yml pull --quiet postgres embed-model embeddings
+          timeout 60 scripts/quickstart-smoke.sh
+
+  tag:
+    name: Tags
+    needs: [plan, index, smoke]
+    runs-on: ubuntu-latest
+    # The environment accepts v* tags only and has required reviewers (docs/releasing.md): a person approves before the
+    # image gets its names.
+    environment: images
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ needs.index.outputs.digest }}
+    steps:
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The version tag first, and it must resolve to the signed digest before a moving tag is touched. Safe to re-run:
+      # a version tag that already points at this digest is left alone; one that points elsewhere stops the job.
+      - name: Tag the signed digest
+        env:
+          DIGEST: ${{ needs.index.outputs.digest }}
+          version: ${{ needs.plan.outputs.version }}
+          moving_tags: ${{ needs.plan.outputs.moving_tags }}
+        run: |
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty'; }
+          have=$(digest_of "$IMAGE:$version" || true)
+          if [ -n "$have" ] && [ "$have" != "$DIGEST" ]; then
+            echo "$IMAGE:$version already points at $have, not at $DIGEST; an image tag is never pushed twice" >&2
+            exit 1
+          fi
+          for tag in "$version" $moving_tags; do
+            docker buildx imagetools create -t "$IMAGE:$tag" "$IMAGE@$DIGEST"
+            have=$(digest_of "$IMAGE:$tag")
+            [ "$have" = "$DIGEST" ] || { echo "$IMAGE:$tag resolves to $have, not to the signed $DIGEST" >&2; exit 1; }
+          done
+          {
+            echo "### Engine image $version"
+            echo
+            echo "\`$IMAGE:$version@$DIGEST\` (also tagged: ${moving_tags:-nothing else})"
+          } >>"$GITHUB_STEP_SUMMARY"

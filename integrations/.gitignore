@@ -1,0 +1,5 @@
+# The developer SDK packed from ../sdk by `pnpm sdk` (scripts/sdk.mjs); never committed.
+.sdk/
+node_modules/
+dist/
+.venv/

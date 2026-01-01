@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="896" viewBox="0 0 720 896" role="img" aria-labelledby="title desc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">
+<title id="title">The core loop of Mirabase</title><desc id="desc">A write creates a version. Small text is searchable at once; workers parse and index the version, extract knowledge and memories, and record each memory's provenance. An edit re-anchors memories or marks them stale; a delete suspends them and a restore brings them back; a purge removes the file as a source. A sweep retires memories stale past the grace period and reports memories that have no sources left.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9ec0ea"/></marker></defs>
+<rect width="100%" height="100%" fill="#111112"/>
+<rect x="20" y="52" width="680" height="188" fill="none" stroke="#7c7c82" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="70" fill="#a4a4aa" font-size="12" letter-spacing="1">REQUEST</text>
+<rect x="20" y="266" width="680" height="188" fill="none" stroke="#7c7c82" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="284" fill="#a4a4aa" font-size="12" letter-spacing="1">WORKER (BACKGROUND)</text>
+<rect x="20" y="480" width="680" height="188" fill="none" stroke="#7c7c82" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="498" fill="#a4a4aa" font-size="12" letter-spacing="1">WHEN THE FILE CHANGES</text>
+<rect x="20" y="694" width="680" height="188" fill="none" stroke="#7c7c82" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="32" y="712" fill="#a4a4aa" font-size="12" letter-spacing="1">FORGETTING (A SWEEP, NO MODEL CALLS)</text>
+<path d="M340 113 L380 113" fill="none" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M420 142 L420 195 L340 195" fill="none" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M590 142 L590 298" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M380 327 L340 327" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M190 356 L190 380" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M340 409 L380 409" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M340 556 L360 556 L360 740 L340 740" fill="none" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<rect x="40" y="84" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="109.25" fill="#ececea" font-size="15" font-weight="600">Write a file</text>
+<text x="52" y="128.625" fill="#a4a4aa" font-size="12.5">PUT a path and its bytes</text>
+<rect x="380" y="84" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="109.25" fill="#ececea" font-size="15" font-weight="600">New version</text>
+<text x="392" y="128.625" fill="#a4a4aa" font-size="12.5">immutable; the ETag is its id</text>
+<rect x="40" y="166" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="191.25" fill="#ececea" font-size="15" font-weight="600">Searchable at once</text>
+<text x="52" y="210.625" fill="#a4a4aa" font-size="12.5">small text, by its words</text>
+<rect x="380" y="298" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="323.25" fill="#ececea" font-size="15" font-weight="600">Parse and index</text>
+<text x="392" y="342.625" fill="#a4a4aa" font-size="12.5">chunks, vectors, full text</text>
+<rect x="40" y="298" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="323.25" fill="#ececea" font-size="15" font-weight="600">Extract</text>
+<text x="52" y="342.625" fill="#a4a4aa" font-size="12.5">knowledge and memories</text>
+<rect x="40" y="380" width="300" height="58" fill="#1e2938" stroke="#9ec0ea" stroke-width="1.6"/>
+<text x="52" y="405.25" fill="#ececea" font-size="15" font-weight="600">Provenance</text>
+<text x="52" y="424.625" fill="#ececea" font-size="12.5">version, quote, evidence count</text>
+<rect x="380" y="380" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="405.25" fill="#ececea" font-size="15" font-weight="600">Memory relations</text>
+<text x="392" y="424.625" fill="#a4a4aa" font-size="12.5">updates: one replaces another</text>
+<rect x="40" y="512" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="537.25" fill="#ececea" font-size="15" font-weight="600">Edit</text>
+<text x="52" y="556.625" fill="#a4a4aa" font-size="12.5">re-anchored, or stale until replaced</text>
+<rect x="380" y="512" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="537.25" fill="#ececea" font-size="15" font-weight="600">Delete</text>
+<text x="392" y="556.625" fill="#a4a4aa" font-size="12.5">memories suspended, hidden</text>
+<rect x="40" y="594" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="619.25" fill="#ececea" font-size="15" font-weight="600">Restore</text>
+<text x="52" y="638.625" fill="#a4a4aa" font-size="12.5">the same memories, no model call</text>
+<rect x="380" y="594" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="619.25" fill="#ececea" font-size="15" font-weight="600">Purge</text>
+<text x="392" y="638.625" fill="#a4a4aa" font-size="12.5">kept only if another file backs it</text>
+<rect x="40" y="726" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="751.25" fill="#ececea" font-size="15" font-weight="600">Stale past the grace period</text>
+<text x="52" y="770.625" fill="#a4a4aa" font-size="12.5">retired; history kept</text>
+<rect x="380" y="726" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="392" y="751.25" fill="#ececea" font-size="15" font-weight="600">No sources left</text>
+<text x="392" y="770.625" fill="#a4a4aa" font-size="12.5">reported; deleted only with apply</text>
+<rect x="40" y="808" width="300" height="58" fill="#1d1d20" stroke="#47474d" stroke-width="1"/>
+<text x="52" y="833.25" fill="#ececea" font-size="15" font-weight="600">Long unused</text>
+<text x="52" y="852.625" fill="#a4a4aa" font-size="12.5">off by default; reports only</text>
+<path d="M40 30 L74 30" stroke="#9ec0ea" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="84" y="34" fill="#a4a4aa" font-size="12">request</text>
+<path d="M160 30 L194 30" stroke="#9ec0ea" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="204" y="34" fill="#a4a4aa" font-size="12">background</text>
+<rect x="300" y="23" width="14" height="14" fill="#1e2938" stroke="#9ec0ea" stroke-width="1.6"/>
+<text x="322" y="34" fill="#a4a4aa" font-size="12">provenance</text>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "mirabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.16.6",
+        "https://api.mirabase.io/mcp/lean",
+        "--header",
+        "Authorization:${AUTH_HEADER}"
+      ],
+      "env": {
+        "AUTH_HEADER": "Bearer <your Mirabase API key>"
+      }
+    }
+  }
+}

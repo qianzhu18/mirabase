@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "about": "字幕正文（Core 把 .srt / .vtt 存成一句一行、行首写开始时间）的读法与时间落点。TS（subtitleCues / subtitleCueAt / isSubtitleFile）与 Swift（EvoLibrary SubtitleCues）各读这一份。行首时间与录音整理的时间点同一种写法：m:ss，一小时以上 h:mm:ss。start / end 是这一行在正文里的 UTF-16 区间（含行首时间、不含换行）。",
+  "files": [
+    { "filename": "第一集.srt", "expected": true },
+    { "filename": "Lecture.VTT", "expected": true },
+    { "filename": "captions", "mime": "text/vtt", "expected": true },
+    { "filename": "captions", "mime": "application/x-subrip", "expected": true },
+    { "filename": "notes.txt", "mime": "text/plain", "expected": false },
+    { "filename": ".srt", "expected": false }
+  ],
+  "bodies": [
+    {
+      "id": "plain",
+      "body": "[0:05] 第一句\n[0:07] 第二句\n[1:02] 张三：第三句",
+      "cues": [
+        { "startMs": 5000, "start": 0, "end": 10, "text": "第一句" },
+        { "startMs": 7000, "start": 11, "end": 21, "text": "第二句" },
+        { "startMs": 62000, "start": 22, "end": 35, "text": "张三：第三句" }
+      ],
+      "at": [
+        { "ms": 0, "start": 0 },
+        { "ms": 5000, "start": 0 },
+        { "ms": 6999, "start": 0 },
+        { "ms": 7000, "start": 11 },
+        { "ms": 62500, "start": 22 },
+        { "ms": 999999999, "start": 22 }
+      ]
+    },
+    {
+      "id": "hours-and-crlf",
+      "body": "[59:59] 前一句\r\n[1:00:00] 一小时\r\n[100:00:01] 很长的一部",
+      "cues": [
+        { "startMs": 3599000, "start": 0, "end": 11, "text": "前一句" },
+        { "startMs": 3600000, "start": 13, "end": 26, "text": "一小时" },
+        { "startMs": 360001000, "start": 28, "end": 45, "text": "很长的一部" }
+      ],
+      "at": [
+        { "ms": 3600001, "start": 13 }
+      ]
+    },
+    {
+      "id": "same-second",
+      "note": "同一秒里的两句：落在后一句（行首只到秒）",
+      "body": "[0:01] 甲\n[0:01] 乙",
+      "cues": [
+        { "startMs": 1000, "start": 0, "end": 8, "text": "甲" },
+        { "startMs": 1000, "start": 9, "end": 17, "text": "乙" }
+      ],
+      "at": [
+        { "ms": 1500, "start": 9 }
+      ]
+    },
+    {
+      "id": "article-with-a-time",
+      "note": "一篇文章恰好有一行以时间开头：不当字幕读",
+      "body": "会议纪要\n\n[0:30] 开场\n讨论了预算\n决定下周再议",
+      "cues": [],
+      "at": [{ "ms": 30000, "start": null }]
+    },
+    {
+      "id": "backwards",
+      "note": "时间倒着走：不是一份字幕正文",
+      "body": "[0:30] 后\n[0:10] 前",
+      "cues": [],
+      "at": []
+    },
+    {
+      "id": "bad-clock",
+      "note": "秒数 60 不是一个时间；不是字幕行的那一行不算，过半的仍算",
+      "body": "[0:60] 不对\n[0:01] 一\n[0:02] 二",
+      "cues": [
+        { "startMs": 1000, "start": 10, "end": 18, "text": "一" },
+        { "startMs": 2000, "start": 19, "end": 27, "text": "二" }
+      ],
+      "at": []
+    },
+    {
+      "id": "empty",
+      "body": "",
+      "cues": [],
+      "at": []
+    }
+  ],
+  "lines": [
+    { "startMs": 5400, "text": "第一句", "line": "[0:05] 第一句" },
+    { "startMs": 3723000, "text": "第二句", "speaker": "张三", "line": "[1:02:03] 张三：第二句" }
+  ]
+}

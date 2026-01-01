@@ -1,0 +1,58 @@
+name: Image cold build
+
+# The Dockerfile pins exact Alpine package revisions, and Alpine drops a revision from v3.23 when it ships a security
+# update. A build with a warm layer cache (CI, a maintainer's machine) still passes; a first build fails with
+# "unable to select packages". This job builds with no cache every day, so a dropped revision is caught here before
+# someone who just cloned the repository runs into it. It is not a pull request check.
+#
+# On failure: bump the revision in apps/mirabase-engine/Dockerfile (`apk policy <package>` in the runtime base shows the
+# current one), together with the matching literal of the toolchain lock, and say why in the comment above the pin.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-cold-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build with no cache (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build the engine image from scratch
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/mirabase-engine/Dockerfile
+          platforms: ${{ matrix.platform }}
+          no-cache: true
+          pull: true
+          load: true
+          tags: mirabase-engine:cold
+      - name: Start the starter from the fresh image and search
+        # The embedding model is off here (MIRABASE_EMBEDDING=hash): this job checks the engine image, and the model's
+        # 610 MiB download depends on the network, not on Mirabase (ci.yml checks the model). The other images are pulled
+        # before the clock starts for the same reason.
+        env:
+          MIRABASE_IMAGE: mirabase-engine:cold
+          MIRABASE_EMBEDDING: hash
+        run: |
+          docker compose -f compose.quickstart.yml pull --quiet postgres embed-model embeddings
+          timeout 180 scripts/quickstart-smoke.sh --down

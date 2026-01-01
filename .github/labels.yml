@@ -1,0 +1,156 @@
+# Issue, pull request and discussion labels. The repository's labels are created from this file with
+# .github/sync-labels.sh (a maintainer runs it once, then after each change here). The release notes are grouped by
+# the type/* labels and the breaking and migration flags (.github/release.yml), so a pull request gets one type/*
+# label when it is merged.
+#
+# Every issue gets one type/* and at least one area/* label at triage; priority/* is set only when it matters. How the
+# status labels move is in docs/community/triage.md; .github/workflows/stale.yml and back-to-triage.yml act on them.
+
+# Type: what kind of change. One per issue or pull request.
+- name: type/bug
+  color: d73a4a
+  description: Something does not work as documented
+- name: type/feature
+  color: a2eeef
+  description: A new capability or a change to an existing behaviour
+- name: type/docs
+  color: 0075ca
+  description: Documentation only
+- name: type/test
+  color: c5def5
+  description: Tests only, no change in behaviour
+- name: type/performance
+  color: fbca04
+  description: Faster, smaller or cheaper, without a change in behaviour
+- name: type/security
+  color: b60205
+  description: A security fix or hardening. Report vulnerabilities privately (SECURITY.md)
+- name: type/chore
+  color: ededed
+  description: Build, CI, dependencies and other maintenance
+
+# Area: which part of Mirabase. One or more.
+- name: area/engine
+  color: 1d76db
+  description: The engine and the developer API (REST)
+- name: area/files
+  color: 1d76db
+  description: Files, versions, branches, snapshots and uploads
+- name: area/retrieval
+  color: 1d76db
+  description: Search, context packs and answers
+- name: area/memory
+  color: 1d76db
+  description: Memory extraction, provenance and forgetting
+- name: area/parsing
+  color: 1d76db
+  description: Document parsing and chunking (packages/document-parsing, packages/chunking)
+- name: area/mcp
+  color: 1d76db
+  description: The MCP server and its tools
+- name: area/sdk-ts
+  color: 5319e7
+  description: The TypeScript SDK (sdk/)
+- name: area/sdk-python
+  color: 5319e7
+  description: The Python SDK (sdk-python/)
+- name: area/sdk-go
+  color: 5319e7
+  description: The Go SDK (sdk-go/)
+- name: area/cli
+  color: 5319e7
+  description: The mirabase command-line tool (clients/mirabase-cli/)
+- name: area/integrations
+  color: 5319e7
+  description: Framework integrations (integrations/)
+- name: area/plugin
+  color: 5319e7
+  description: The agent plugin, its skills and hooks (github.com/mirabase/skills)
+- name: area/examples
+  color: 5319e7
+  description: Examples (examples/)
+- name: area/deploy
+  color: 0e8a16
+  description: The starter, Docker Compose, the Helm chart, cloud templates and images
+- name: area/docs
+  color: 0e8a16
+  description: The docs/ pages, README files and the API reference
+- name: area/ci
+  color: 0e8a16
+  description: GitHub Actions workflows and release tooling
+
+# Priority: set by a maintainer when it helps to order the work.
+- name: priority/p0
+  color: b60205
+  description: Data loss, a security problem or a broken release. Fixed before anything else
+- name: priority/p1
+  color: d93f0b
+  description: Important; planned for the next release
+- name: priority/p2
+  color: fbca04
+  description: Wanted; no release planned yet
+- name: priority/p3
+  color: fef2c0
+  description: Nice to have
+
+# Contribution: where newcomers and outside contributors can start.
+- name: good first issue
+  color: 7057ff
+  description: Small and well described; a good first contribution (see CONTRIBUTING.md)
+- name: help wanted
+  color: 008672
+  description: Maintainers would welcome a pull request for this
+
+# Status and process.
+- name: triage
+  color: ffffff
+  description: New, or the author replied; a maintainer has not looked at it yet
+- name: accepted
+  color: 0e8a16
+  description: A maintainer agreed it should be done and how; a pull request is welcome
+- name: claimed
+  color: bfdadc
+  description: Someone is working on it (see "Claiming an issue" in CONTRIBUTING.md)
+- name: needs-info
+  color: e4e669
+  description: Waits on the author; without a reply an issue closes after 21 days, a pull request after 44
+- name: needs-repro
+  color: e4e669
+  description: Cannot act on it yet; needs steps that reproduce it. Closed after 21 days without a reply
+- name: stale
+  color: ededed
+  description: Waited on its author with no reply; closed soon unless someone comments
+- name: landed
+  color: 0e8a16
+  description: The pull request was applied and reached main in an export commit (CONTRIBUTING.md)
+- name: blocked
+  color: 000000
+  description: Waits on another issue, a decision or a release
+- name: rfc
+  color: 5319e7
+  description: A proposal for the public API, the data model, the license or governance (GOVERNANCE.md)
+- name: duplicate
+  color: cfd3d7
+  description: Already reported elsewhere
+- name: wontfix
+  color: ffffff
+  description: Will not be changed; the issue says why
+
+# Discussions: set by the forms in .github/DISCUSSION_TEMPLATE/.
+- name: question
+  color: d876e3
+  description: A question posted in Q&A or Self-hosting
+- name: idea
+  color: c2e0c6
+  description: A feature idea posted in Ideas
+
+# Release notes (.github/release.yml).
+- name: breaking
+  color: b60205
+  description: Breaking change; listed first in the release notes and in CHANGELOG.md
+- name: migration
+  color: d93f0b
+  description: Adds a database migration
+- name: skip-changelog
+  color: ededed
+  description: Left out of the generated release notes

@@ -1,0 +1,5 @@
+# The Python SDK's wheel and sdist bytes depend on the setuptools version, so the release build pins it, with its
+# hash. Install with: python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
+# Changing the version changes the bytes of every later build; do it in its own commit, before a release.
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

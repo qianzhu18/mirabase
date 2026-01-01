@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["type/bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please search existing issues first.
+        Do not report security vulnerabilities here; follow SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of commands or requests that shows the problem. Remove API keys and personal data.
+      placeholder: |
+        1. docker compose -f compose.quickstart.yml up -d --build --wait
+        2. curl -X PUT ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and responses
+      description: Relevant log lines (for the starter, docker compose -f compose.quickstart.yml logs engine) and the error body, including request_id. Remove secrets.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Mirabase version
+      description: The version reported by GET /.well-known/mirabase, or the commit you built.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Engine / developer API
+        - MCP server
+        - TypeScript SDK
+        - Python SDK
+        - Go SDK
+        - CLI
+        - Integrations (framework adapters, MCP installer, migrate)
+        - Agent plugin and skills
+        - Local stack / self-hosting
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node.js, Python or Go version, Docker version, and the model providers you configured.
+      placeholder: macOS 15, Node 24.x, Docker 28.x, embeddings via an OpenAI-compatible endpoint

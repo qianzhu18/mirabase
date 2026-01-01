@@ -1,0 +1,75 @@
+# The build context sent to the docker daemon.
+#
+# An allowlist, not a denylist. A denylist fails open: anything new (`.env`, a stray log, someone's private key) is
+# included by default. An allowlist fails visibly: a missing entry breaks the build with a file-not-found error.
+#
+# It lists only what apps/mirabase-engine/Dockerfile actually COPYs; the Dockerfile has no `COPY . .` either, so the
+# scope is narrowed twice.
+*
+
+# What the pnpm workspace needs to resolve: the lockfile and every importer's manifest must be present together, or
+# `--frozen-lockfile` reports that the lockfile and the workspace disagree.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!architecture.modules.json
+!scripts/architecture/check-module-boundaries.mjs
+!scripts/architecture/engine-upward-edges.json
+!apps/mirabase-engine/package.json
+!apps/mirabase-engine/tsconfig.json
+!sdk/package.json
+
+!packages/text-boundaries/package.json
+!packages/text-boundaries/tsconfig.json
+!packages/text-boundaries/README.md
+!packages/text-boundaries/src
+!packages/chunking/package.json
+!packages/chunking/tsconfig.json
+!packages/chunking/README.md
+!packages/chunking/src
+!packages/lexical/package.json
+!packages/lexical/tsconfig.json
+!packages/lexical/README.md
+!packages/lexical/src
+
+
+!packages/document-parsing/package.json
+!packages/document-parsing/tsconfig.json
+!packages/document-parsing/README.md
+!packages/document-parsing/src
+!packages/database/package.json
+!packages/database/tsconfig.json
+!packages/database/README.md
+!packages/database/src
+!packages/retrieval-policy/package.json
+!packages/retrieval-policy/tsconfig.json
+!packages/retrieval-policy/README.md
+!packages/retrieval-policy/src
+
+# Engine sources. Compilation happens in the image; no build output comes from the host.
+!apps/mirabase-engine/src
+
+# The generated API contract documents.
+!schema/tsp-output
+
+# The rules below exclude these from the directories re-included above. Order matters: the last matching rule in
+# .dockerignore wins, so this section must follow every `!` rule.
+#
+# Never the host's node_modules: it is resolved for the host platform (optional dependencies and binaries), so in a
+# linux image it looks right and fails at run time, and dependencies are reinstalled from the lockfile in the image
+# anyway.
+**/node_modules
+# Nor the host's dist: the image compiles its own.
+**/dist
+# Test files stay out of the context: `tsc -p tsconfig.json` excludes `*.test.ts`, so they would only enlarge it.
+**/*.test.ts
+
+!packages/evidence/package.json
+!packages/evidence/tsconfig.json
+!packages/evidence/README.md
+!packages/evidence/src
+
+# Shipped in the image next to the code (Dockerfile, final stage).
+!LICENSE
+!NOTICE

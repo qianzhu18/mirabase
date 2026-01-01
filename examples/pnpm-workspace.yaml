@@ -1,0 +1,9 @@
+# The TypeScript examples. Each installs the integrations the way a user would: the packed SDK tarball and the
+# built integration packages (`file:` dependencies), so run `pnpm setup` here first (scripts/setup.mjs).
+packages:
+  - "chat-with-your-files"
+  - "branch-review"
+  - "per-user-memory"
+  - "mcp-setup"
+  - "core-loop"
+  - "coding-agent-memory"

@@ -1,0 +1,1 @@
+cursor://anysphere.cursor-deeplink/mcp/install?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AvbGVhbiIsImhlYWRlcnMiOnsiQXV0aG9yaXphdGlvbiI6IkJlYXJlciAke2VudjpNSVJBQkFTRV9BUElfS0VZfSJ9fQ%3D%3D

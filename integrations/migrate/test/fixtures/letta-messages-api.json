@@ -1,0 +1,26 @@
+[
+  {
+    "id": "message-a",
+    "message_type": "user_message",
+    "content": "What did I book?",
+    "date": "2026-07-03T08:00:00.000Z",
+    "agent_id": "agent-xyz"
+  },
+  {
+    "id": "message-b",
+    "message_type": "reasoning_message",
+    "reasoning": "Look it up.",
+    "date": "2026-07-03T08:00:01.000Z"
+  },
+  {
+    "id": "message-c",
+    "message_type": "assistant_message",
+    "content": [
+      {
+        "type": "text",
+        "text": "A table for two on Saturday."
+      }
+    ],
+    "date": "2026-07-03T08:00:02.000Z"
+  }
+]

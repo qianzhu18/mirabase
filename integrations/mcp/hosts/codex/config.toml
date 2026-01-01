@@ -1,0 +1,3 @@
+[mcp_servers.mirabase]
+url = "https://api.mirabase.io/mcp/lean"
+bearer_token_env_var = "MIRABASE_API_KEY"

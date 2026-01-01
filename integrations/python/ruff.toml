@@ -1,0 +1,6 @@
+# Shared by the Python integrations and the Python example; each package's pyproject repeats it for standalone use.
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]

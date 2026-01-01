@@ -1,0 +1,114 @@
+name: Helm chart on kind
+
+# Installs the chart on a real cluster (kind, on the runner) with values-minimal.yaml, which needs PostgreSQL only, and
+# runs the same checks as the starter: the pods become ready, the first tenant is opened with the command the install
+# notes print, a file written through the API is found by search, and `helm upgrade` runs the migration hook again.
+# The image is built from the checkout and loaded into the cluster; nothing is pulled from or pushed to a registry.
+#
+# kind, kubectl and helm come with the runner image.
+
+on:
+  pull_request:
+    paths:
+      - deploy/helm/**
+      - deploy/quickstart/initdb/**
+      - apps/mirabase-engine/Dockerfile
+      - .github/workflows/helm-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - deploy/helm/**
+      - deploy/quickstart/initdb/**
+      - apps/mirabase-engine/Dockerfile
+      - .github/workflows/helm-kind.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-kind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Install, open a tenant, write and search
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CHART: deploy/helm/mirabase
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build the engine image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/mirabase-engine/Dockerfile
+          load: true
+          tags: mirabase-engine:ci
+          cache-from: type=gha,scope=helm-kind
+          cache-to: type=gha,scope=helm-kind,mode=max
+      - name: Cluster with the image and PostgreSQL
+        run: |
+          kind create cluster --wait 120s
+          kind load docker-image mirabase-engine:ci
+          kubectl create configmap mirabase-initdb --from-file=deploy/quickstart/initdb/01-roles.sh
+          kubectl apply -f "$CHART/ci/kind-postgres.yaml"
+          kubectl rollout status deployment/postgres --timeout=180s
+      - name: Install the chart (values-minimal.yaml)
+        run: helm install mirabase "$CHART" -f "$CHART/values-minimal.yaml" -f "$CHART/ci/kind-values.yaml" --wait --timeout 10m
+      # The command of the install notes, without --rm so that the log can be read after the pod has ended. It reads
+      # the migration Secret, which the chart must therefore have kept.
+      - name: Open the first tenant
+        run: |
+          kubectl get secret mirabase-migration >/dev/null
+          helm get notes mirabase | grep -q '"secretRef": {"name": "mirabase-migration"}'
+          kubectl run mirabase-bootstrap --restart=Never --image=mirabase-engine:ci --overrides='{"apiVersion": "v1", "spec": {
+            "enableServiceLinks": false, "imagePullSecrets": [], "containers": [{"name": "mirabase-bootstrap", "image": "mirabase-engine:ci",
+            "command": ["node", "dist/ops/developer-bootstrap-cli.js", "--tenant", "my-org", "--key-name", "admin"],
+            "env": [{"name": "MIRABASE_DEVELOPER_API", "value": "on"}],
+            "envFrom": [{"secretRef": {"name": "mirabase-migration"}}]}]}}'
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/mirabase-bootstrap --timeout=5m
+          (umask 077; kubectl logs mirabase-bootstrap | jq -cR 'fromjson? | select(.key.token? != null)' >"$RUNNER_TEMP/root-key.json")
+          jq -er .key.token "$RUNNER_TEMP/root-key.json" >/dev/null
+          kubectl delete pod mirabase-bootstrap
+      - name: Ready, whoami, write, search
+        run: |
+          smoke() {
+            kubectl port-forward service/mirabase 4010:80 >"$RUNNER_TEMP/port-forward.log" 2>&1 &
+            forward=$!
+            trap 'kill "$forward" 2>/dev/null || true' RETURN
+            api=http://127.0.0.1:4010
+            key=$(jq -er .key.token "$RUNNER_TEMP/root-key.json")
+            for _ in $(seq 30); do curl -fsS "$api/ready" >/dev/null 2>&1 && break; sleep 1; done
+            curl -fsS "$api/ready" >/dev/null
+            curl -fsS "$api/v2/whoami" -H "Authorization: Bearer $key" | jq -e . >/dev/null
+            curl -fsS -X PUT "$api/v2/spaces/default/files?path=/notes/$1.md" -H "Authorization: Bearer $key" \
+              -H "Content-Type: text/markdown" --data-binary "We ship on Friday. Tina owns the $1 launch." >/dev/null
+            for _ in $(seq 60); do
+              if curl -fsS -X POST "$api/v2/retrieval/search" -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+                -d "{\"query\": \"who owns the $1 launch\"}" | grep -q "\"path\":\"/notes/$1.md\""; then
+                echo "search found /notes/$1.md"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "search did not find /notes/$1.md" >&2
+            return 1
+          }
+          smoke install
+          # An upgrade runs the migration hook again (Secret and Job are recreated) and rolls nothing that works.
+          helm upgrade mirabase "$CHART" -f "$CHART/values-minimal.yaml" -f "$CHART/ci/kind-values.yaml" --wait --timeout 10m
+          kubectl get secret mirabase-migration >/dev/null
+          smoke upgrade
+      - name: What the cluster says (on failure)
+        if: failure()
+        run: |
+          kubectl get pods,jobs,pvc,events -o wide || true
+          kubectl describe pods || true
+          for target in job/mirabase-migrate-1 deployment/mirabase-api deployment/mirabase-worker pod/mirabase-bootstrap deployment/postgres; do
+            echo "::group::logs $target"; kubectl logs "$target" --tail=200 --all-containers || true; echo "::endgroup::"
+          done

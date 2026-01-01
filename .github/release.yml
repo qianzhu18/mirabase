@@ -1,0 +1,23 @@
+# Sections of the release notes GitHub generates for a tag (Releases, "Generate release notes", or
+# .github/workflows/release-notes.yml). Pull requests are sorted by label; label them when they are merged.
+# Labels are defined in .github/labels.yml. Every release also has a CHANGELOG.md entry with "Breaking changes" and "Migrations", written by hand.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: Breaking changes
+      labels: [breaking]
+    - title: Migrations
+      labels: [migration]
+    - title: Added
+      labels: [type/feature]
+    - title: Fixed
+      labels: [type/bug]
+    - title: Security
+      labels: [type/security]
+    - title: Performance
+      labels: [type/performance]
+    - title: Documentation
+      labels: [type/docs]
+    - title: Other changes
+      labels: ["*"]

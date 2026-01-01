@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs every script in scripts/hooks/. Skip once with `git commit --no-verify`.
+set -euo pipefail
+ROOT=$(git rev-parse --show-toplevel)
+for hook in "$ROOT"/scripts/hooks/*.sh; do
+  [ -x "$hook" ] || continue
+  "$hook"
+done

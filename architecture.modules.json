@@ -1,0 +1,218 @@
+{
+  "packageDirectories": [
+    "apps",
+    "packages"
+  ],
+  "modules": [
+    {
+      "path": "apps/mirabase-engine",
+      "strict": false,
+      "featureReport": {
+        "sourceRoot": "src",
+        "allowedReverseEdges": 0,
+        "outer": [
+          "app",
+          "app-line",
+          "bootstrap",
+          "cloud-api",
+          "internal",
+          "ops",
+          "runtime",
+          "starter"
+        ],
+        "compositionFiles": [
+          "app-shell.ts",
+          "app.ts",
+          "developer-app.ts",
+          "developer-server.ts",
+          "migrate-rolling.ts",
+          "migrate.ts",
+          "server-runtime.ts",
+          "server.ts"
+        ],
+        "rootGroups": {
+          "(engine)": [
+            "engine.ts",
+            "ingest.ts"
+          ]
+        },
+        "layers": [
+          {
+            "name": "kernel",
+            "features": [
+              "(root)",
+              "contracts",
+              "processing-contracts",
+              "memory-model",
+              "security",
+              "conversations",
+              "prompts",
+              "tuning"
+            ]
+          },
+          {
+            "name": "platform",
+            "features": [
+              "db",
+              "migrations",
+              "observability",
+              "object-store",
+              "costs",
+              "request-logs",
+              "requests",
+              "developer-api",
+              "hosted-seam"
+            ]
+          },
+          {
+            "name": "providers",
+            "features": [
+              "adapters",
+              "search-projection",
+              "recognition"
+            ]
+          },
+          {
+            "name": "engine",
+            "features": [
+              "(engine)"
+            ]
+          },
+          {
+            "name": "domain",
+            "features": [
+              "tenancy",
+              "access",
+              "authority",
+              "spaces",
+              "paths",
+              "entries",
+              "branches",
+              "organization",
+              "memory-store",
+              "memory",
+              "tables",
+              "snapshots",
+              "change-feed",
+              "fresh-text",
+              "webhooks",
+              "imports",
+              "lifecycle",
+              "tree-jobs",
+              "experience"
+            ]
+          },
+          {
+            "name": "pipelines",
+            "features": [
+              "jobs",
+              "ingest",
+              "processing",
+              "consolidation",
+              "dreaming",
+              "knowledge",
+              "recall"
+            ]
+          },
+          {
+            "name": "delivery",
+            "features": [
+              "cloud-api",
+              "ops",
+              "bootstrap",
+              "starter"
+            ]
+          },
+          {
+            "name": "composition",
+            "features": [
+              "(composition)"
+            ]
+          }
+        ],
+        "upwardEdges": "scripts/architecture/engine-upward-edges.json",
+        "staleUpwardEdges": "report"
+      },
+      "exports": [
+        ".",
+        "./migrate"
+      ],
+      "allowedWorkspaceDependencies": [
+        "@mirabase/text-boundaries",
+        "@mirabase/chunking",
+        "@mirabase/lexical",
+        "@mirabase/document-parsing",
+        "@mirabase/database",
+        "@mirabase/retrieval-policy",
+        "@mirabase/evidence"
+      ]
+    },
+    {
+      "path": "sdk",
+      "strict": false,
+      "exports": [
+        ".",
+        "./developer", "./package.json"
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/text-boundaries",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/chunking",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": [
+        "@mirabase/text-boundaries"
+      ]
+    },
+    {
+      "path": "packages/lexical",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/document-parsing",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/database",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/retrieval-policy",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    },
+    {
+      "path": "packages/evidence",
+      "strict": true,
+      "exports": [
+        "."
+      ],
+      "allowedWorkspaceDependencies": []
+    }
+  ]
+}

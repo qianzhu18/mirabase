@@ -1,0 +1,72 @@
+{
+  "name": "@mirabase/sdk",
+  "version": "0.11.0",
+  "description": "TypeScript SDK for Mirabase: versioned files, search, memory with sources and token-budgeted context for AI agents",
+  "license": "Apache-2.0",
+  "author": "Mirabase",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mirabase/mirabase.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://mirabase.io/developers/sdks",
+  "bugs": {
+    "url": "https://github.com/mirabase/mirabase/issues"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "!dist/**/*.map",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./developer": {
+      "types": "./dist/developer/index.d.ts",
+      "default": "./dist/developer/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "codegen": "node scripts/developer-codegen.mjs --write",
+    "codegen:check": "node scripts/developer-codegen.mjs --check",
+    "lint": "biome lint --error-on-warnings ."
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "mirabase",
+    "agent",
+    "ai-agents",
+    "agent-memory",
+    "memory",
+    "knowledge",
+    "rag",
+    "llm",
+    "context",
+    "mcp",
+    "sdk"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

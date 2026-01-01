@@ -1,0 +1,20 @@
+WEBVTT
+
+NOTE 说明
+这不是字幕
+
+STYLE
+::cue { color: lime; }
+
+REGION
+id:main
+
+intro
+00:01.000 --> 00:02.500 align:start position:0%
+<v 小王><b>今天</b> &amp; <c.green>明天</c> &lt;计划&gt;</v>
+
+00:02.500 --> 00:04.000
+{\an8}<i>继续</i><00:03.000>讨论
+
+00:02.500 --> 00:04.000
+继续讨论

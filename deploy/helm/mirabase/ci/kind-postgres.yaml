@@ -1,0 +1,45 @@
+# PostgreSQL for the kind smoke test (.github/workflows/helm-kind.yml): one pod, no volume, the roles of the starter
+# (deploy/quickstart/initdb/01-roles.sh, mounted from the ConfigMap `mirabase-initdb` the workflow creates). Not a
+# deployment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          env:
+            - { name: POSTGRES_USER, value: postgres }
+            - { name: POSTGRES_DB, value: mirabase }
+            - { name: POSTGRES_PASSWORD, value: ci-admin }
+            - { name: MIRABASE_OWNER_PASSWORD, value: ci-owner }
+            - { name: MIRABASE_RUNTIME_PASSWORD, value: ci-runtime }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          # Over TCP: while the init scripts run, the server listens on its socket only.
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, mirabase] }
+            periodSeconds: 2
+            failureThreshold: 60
+          volumeMounts:
+            - { name: initdb, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+      volumes:
+        - name: initdb
+          configMap: { name: mirabase-initdb, defaultMode: 0555 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }

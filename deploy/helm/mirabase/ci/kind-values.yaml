@@ -1,0 +1,32 @@
+# Values of the kind smoke test (.github/workflows/helm-kind.yml), on top of values-minimal.yaml. Not a deployment: the
+# passwords are the ones ci/kind-postgres.yaml creates, and PostgreSQL has no TLS because it never leaves the cluster.
+image:
+  repository: mirabase-engine
+  tag: ci
+  pullPolicy: Never
+publicBaseUrl: http://127.0.0.1:4010
+secret:
+  values:
+    MIRABASE_DATABASE_URL: postgres://mirabase_runtime:ci-runtime@postgres:5432/mirabase?sslmode=disable
+    MIRABASE_JOB_NOTIFY_DATABASE_URL: postgres://mirabase_runtime:ci-runtime@postgres:5432/mirabase?sslmode=disable
+    MIRABASE_API_KEY: ci-only-operator-key-not-a-secret-kind
+    MIRABASE_OBJECT_STORE_KEY_SECRET: ci-only-object-store-signing-key-not-a-secret
+    MIRABASE_ACCOUNT_MEMORY_KEY_SECRET: ci-only-memory-key-not-a-secret-kind-test
+migrationSecret:
+  values:
+    MIRABASE_MIGRATION_DATABASE_URL: postgres://mirabase_owner:ci-owner@postgres:5432/mirabase?sslmode=disable
+    MIRABASE_DATABASE_URL: postgres://mirabase_runtime:ci-runtime@postgres:5432/mirabase?sslmode=disable
+    MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL: postgres://mirabase_owner:ci-owner@postgres:5432/mirabase?sslmode=disable
+api:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+worker:
+  workers: 2
+  mediaWorkers: 1
+  enrichWorkers: 1
+  dbPoolSize: 12
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+storage:
+  persistence:
+    size: 1Gi

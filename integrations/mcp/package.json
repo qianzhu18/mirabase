@@ -1,0 +1,62 @@
+{
+  "name": "@mirabase/mcp",
+  "version": "0.11.0",
+  "description": "Connect Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop to the Mirabase MCP server: an installer, install links and config snippets",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mirabase-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "hosts",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://mirabase.io/developers",
+  "keywords": [
+    "mirabase",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "agent-memory",
+    "ai-agents",
+    "claude-code",
+    "cursor",
+    "vscode",
+    "claude",
+    "codex",
+    "windsurf"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.build.json && vitest run",
+    "hosts": "node dist/cli.js write-configs hosts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mirabase/mirabase.git",
+    "directory": "integrations/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/mirabase/mirabase/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

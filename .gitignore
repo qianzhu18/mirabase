@@ -1,0 +1,35 @@
+node_modules/
+dist/
+.pack/
+.cache/
+.DS_Store
+coverage/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local developer stack (scripts/dev/stack.sh): engine environment, key, logs, certificates
+.dev-stack/
+.devcerts/
+
+# Self-hosting with docker-compose.yml (scripts/self-host.sh): secrets, certificate, database roles
+.self-host/
+# Backups made as docs/self-hosting.md describes: database archives and a copy of .self-host/ (secrets, root key)
+backup/
+
+# The examples' lockfile: examples/scripts/setup.mjs writes it against the SDK packed from this checkout, whose
+# tarball differs per build. Not shipped (the internal one pins another SDK build), so it is not committed either.
+examples/pnpm-lock.yaml
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
+
+# Go
+clients/mirabase-cli/bin/
+.mirabase-up.log

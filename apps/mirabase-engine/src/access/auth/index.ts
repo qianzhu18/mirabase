@@ -1,0 +1,66 @@
+export {
+  assertNoAuthContextOverrides,
+  assertNoAuthContextHeaderOverrides,
+  resolveAuthContext,
+  type OverrideInputRoot,
+} from "./context.js"
+export {
+  canConfirmMemory,
+  canCreateMemoryCandidate,
+  canManageKnowledge,
+  canReadKnowledge,
+  canWriteKnowledge,
+  hasCapability,
+  requireAccessibleObject,
+  requireCapability,
+  type TenantScopedObject,
+} from "./capabilities.js"
+export { accountDenied, AuthBoundaryError, isAccountDenial, type AccountDenial, type AuthBoundaryErrorCode } from "./errors.js"
+export {
+  AGENT_ROLE,
+  CAPABILITIES,
+  CapabilitySchema,
+  DEFAULT_AGENT_CAPABILITIES,
+  DirectoryPrincipalSchema,
+  MCP_DELEGATION_ACTIONS,
+  McpDelegationActionSchema,
+  PrincipalIdSchema,
+  TenantIdSchema,
+  VerifiedExternalIdentitySchema,
+  type AuthApiKey,
+  type AuthOAuthGrant,
+  type AuthContext,
+  type AuthRequestInput,
+  type AuthServices,
+  type Capability,
+  type DirectoryPrincipal,
+  type IdentityTokenVerifier,
+  type McpDelegationAction,
+  type PrincipalDirectory,
+  type PrincipalId,
+  type TenantId,
+  type TokenVerificationResult,
+  type VerifiedExternalIdentity,
+  type VerifiedApiKey,
+  type VerifiedMcpDelegation,
+} from "./model.js"
+export {
+  API_KEY_ISSUER,
+  API_KEY_TOKEN_PREFIX,
+  createApiKeyVerifier,
+  createCompositeTokenVerifier,
+  generateApiKeyToken,
+  hashApiKeyToken,
+  lockLiveApiKey,
+  type LiveApiKey,
+} from "./api-key.js"
+export { createPgPrincipalDirectory } from "./pg-directory.js"
+export {
+  createOidcJwtVerifier,
+  OidcJwtConfigurationError,
+  type OidcConfigurationProblem,
+  type OidcDocumentFetcher,
+  type OidcFetchRequest,
+  type OidcFetchResult,
+  type OidcJwtVerifierOptions,
+} from "./oidc-verifier.js"

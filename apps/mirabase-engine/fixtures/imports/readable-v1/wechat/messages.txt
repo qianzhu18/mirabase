@@ -1,0 +1,4 @@
+[2026-07-20 10:00:00] Alice: First message
+[附件: attachments/photo.txt]
+
+[2026-07-20 10:01:00] Bob: Second message

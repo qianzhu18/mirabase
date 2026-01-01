@@ -1,0 +1,139 @@
+# Mirabase integrations and examples
+
+Mirabase for the frameworks people build agents with, and small projects that run end to end. The integrations that
+provide tools offer the same five under the same names (`mirabase_search`, `mirabase_answer`, `mirabase_read_file`,
+`mirabase_write_file`, `mirabase_list_files`); the table says what each package provides. Sources are cited with the
+file path and version, and an integration keeps one Space per end user when you give it a client pinned with
+`mb.spaceFor(userId)` (`mb.space_for(user_id)` in Python). MCP clients use the engine's own `mira.*` tools.
+
+**Status.** Everything here is `0.11.0`, Apache-2.0, and released with the SDKs under the same version, by the
+same release tag: from 0.11.0 on each package is on npm or PyPI and takes the SDK of its own minor version. Until
+0.11.0 is published, build them from this checkout (see "Develop").
+
+## Integrations
+
+| Integration | Package | What it gives you | Tested against |
+| --- | --- | --- | --- |
+| [Vercel AI SDK](js/vercel-ai/) | `@mirabase/vercel-ai` | Tools; memory middleware (context in, turns out); Mirabase's cited answer as a streaming model with sources | `ai` 7.0.173 |
+| [LangChain.js](js/langchain/) | `@mirabase/langchain` | Retriever (cited documents), chat message history on Mirabase conversations, document loader, tools | `@langchain/core` 1.4.1 |
+| [LangChain (Python)](python/langchain/) | `mirabase-langchain` | The same four, for Python | `langchain-core` 1.8.1 |
+| [LangGraph (Python)](python/langgraph/) | `mirabase-langgraph` | Long-term memory store (`BaseStore`): items are versioned JSON files, `search` by meaning with no embedder | `langgraph` 1.2.24, `langgraph-checkpoint` 4.3.2 |
+| [LangGraph.js](js/langgraph/) | `@mirabase/langgraph` | The same store for LangGraph.js; same file layout, so both can share a Space | `@langchain/langgraph` 1.7.5, `@langchain/langgraph-checkpoint` 1.2.3 |
+| [LlamaIndex](python/llamaindex/) | `mirabase-llamaindex` | Retriever, query engine with citations and abstention, reader; memory block for `Memory` | `llama-index-core` 0.14.26 |
+| [OpenAI Agents SDK (TS)](js/openai-agents/) | `@mirabase/openai-agents` | Strict tools; `Session` on Mirabase conversations | `@openai/agents` 0.22.0 |
+| [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.25.0 |
+| [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
+| [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.41, 1.15.44 |
+| [MCP install](mcp/) | `@mirabase/mcp` | Installer that adds Mirabase to the hosts found on a machine; copy-paste configs and install links for Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop (`/mcp/lean` by default) | formats checked 2026-11-26 |
+| [Import from Mem0, Zep, Letta](migrate/) | `@mirabase/migrate` | Command that reads an export file from disk and writes memories, conversations and files to Mirabase; dry run by default, safe to run again | shapes read 2026-11-26 |
+
+Not built, and why:
+
+- **A LangGraph checkpointer.** A checkpointer writes every step of every thread and lists them by checkpoint id: that
+  is short-term state, better kept in LangGraph's own checkpoint savers, and it would make one versioned,
+  indexed file per step. Mirabase is the long-term store (`BaseStore`) next to it.
+- **Mastra's own `Memory` storage adapters** are thread stores, so Mirabase plugs in as a processor next to them.
+- **CrewAI's `StorageBackend`** receives embeddings, not text, so `MirabaseMemory` subclasses CrewAI's `Memory`
+  instead (it overrides `model_post_init` and the store and recall methods; the tests run a real `Crew` on 1.15.41
+  and 1.15.44). Checked against the 1.15.44 source and https://docs.crewai.com/concepts/memory on 2026-11-22.
+
+## Examples
+
+| Example | Stack | Shows | One command |
+| --- | --- | --- | --- |
+| [chat-with-your-files](../examples/chat-with-your-files/) | Next.js, Vercel AI SDK | Streamed answers with citations (path and version), uploads | `pnpm start` |
+| [branch-review](../examples/branch-review/) | Node, Vercel AI SDK | Agent works on a branch, reviewable diff, merge, answer cites the merged version | `pnpm start` |
+| [per-user-memory](../examples/per-user-memory/) | Node, Vercel AI SDK | A Space per end user via `ext:` ids, so one user's memories are not recalled for another; distilled memories | `pnpm start` |
+| [research-assistant](../examples/research-assistant/) | Python, LlamaIndex | Cited answers, retriever, reader, versioned report file | `uv run --env-file .env research.py` |
+| [mcp-setup](../examples/mcp-setup/) | MCP | Configs for four clients, smoke test (MCP and REST see the same version), prompt pack | `pnpm start` |
+| [coding-agent-memory](../examples/coding-agent-memory/) | Node, TypeScript SDK | Project memory for a coding agent: a Space per repository, decision records as versioned files, pinned preferences, cited "why did we choose X?" | `pnpm start` |
+| [core-loop](../examples/core-loop/) | TypeScript and Python SDKs | Write a file, store a conversation, a context pack for a task, a cited answer | `pnpm start`, `uv run --env-file .env main.py` |
+
+`pnpm dev:stack` on its own has no answer or distillation model. The examples set it up with their **stub model**
+([examples/stub-model](../examples/stub-model/)), which quotes evidence and is not a language model; the READMEs say
+so where it matters. See [examples/README.md](../examples/README.md) to run them.
+
+## Design
+
+- **Same tools everywhere.** The tool names, descriptions and strict JSON schemas are defined once
+  (`js/_shared/tools.ts`, `python/_shared/_shared.py`) and wrapped per framework. `branch` sends file reads and writes
+  to a branch for review, `readOnly`/`read_only` drops the writing tool, `include` picks tools, `spaces` widens
+  retrieval.
+- **Memory never breaks the model call.** The middleware, the processor, the LlamaIndex memory block and the CrewAI
+  memory follow the SDK's `wrapOpenAI` rules where they apply: 3 s
+  recall timeout, a 30 s pause after three failures, `<` escaped inside `<mirabase_context>`, citation marks removed
+  from stored replies, secrets redaction on, `flush()` for short-lived processes. Context is read for every new
+  message; the Vercel AI middleware reuses it only for the steps of one tool loop.
+- **One Space per end user.** Pass `await mb.spaceFor(userId)`; histories and sessions read only that Space, so two
+  users with the same session id never share a history. The pinned client selects the Space; who may read it is still
+  decided by the key's scope and its principal's role in the Space.
+- **Nothing a user types makes a request the service refuses for its length.** The limits of the retrieval endpoints
+  (1,000 characters for a search query or a context task, 4,000 for a question, ten earlier turns of 4,000 characters
+  for an answer) are kept in one file per language (`js/_shared/limits.ts`, `python/_shared/_shared.py`), checked
+  against the specification by a test. A longer query, task or question is cut to its end, and `mirabaseAnswerModel`
+  sends the most recent turns.
+- **Histories read the recent turns.** A history or session reads the most recent 20 batches (`maxBatches`,
+  `max_batches`), one request each, and lists what it left out in `skipped`. See "SDK and API changes", item 5.
+- **Framework stores keep the framework's semantics.** The LangGraph stores map `(namespace, key)` to one JSON file
+  each under `/langgraph`, with every label and key encoded so Mirabase's case-insensitive names cannot merge two
+  keys; Python and TypeScript share the layout (`testing/langgraph-paths.json`). Their files are left out of memory
+  distillation unless asked.
+- **Shared code is copied, not depended on.** `scripts/sync-shared.mjs` copies the shared files into each package,
+  so each publishes on its own; every package's tests fail if a copy is stale.
+
+## Why a separate workspace
+
+The integrations are their own pnpm workspace (`integrations/pnpm-workspace.yaml`) and uv projects, not members of
+the core workspace:
+
+- They are built against the SDK users install: the package packed from `sdk/` (`scripts/sdk.mjs`), not the
+  workspace sources.
+- The frameworks bring several hundred packages (Mastra, LangChain, OpenAI Agents, Next.js). In the core lockfile
+  they would enter the engine's installs, the supply-chain checks (`verify:toolchain`) and `pnpm -r` runs.
+- Their dependencies change on their own cadence; the packages are released with the SDKs (`docs/releasing.md`).
+
+So the core's `pnpm -r typecheck` is unchanged, and the integrations have their own gates (below). Biome uses the
+root config (with `integrations/biome.json` excluding Python environments).
+
+## Develop
+
+```sh
+pnpm install                                   # repository root, once (packing the SDK compiles it)
+cd integrations
+node scripts/sdk.mjs                           # pack the SDK (sdk/) into .sdk/ (gitignored)
+pnpm install && pnpm build && pnpm typecheck && pnpm test && pnpm lint
+pnpm test:python && pnpm lint:python           # uv, Python 3.13, one environment per package; the SDK is ../sdk-python, editable
+```
+
+Tests run against the SDKs' own fake API servers (`sdk/test-support/fake-developer-server.ts`,
+`sdk-python/tests/fake_server.py`) and the frameworks' mock or scripted models: no production calls, no model calls,
+and framework telemetry and tracing off.
+
+## SDK and API changes these integrations need
+
+1. **Done: a pinned client scopes `entries.list`, `memories.list` and `audit.events`**
+   (TypeScript and Python), as it already did `search`, `context` and `answer`. The conversation store still names
+   the Space on its own list call, so it reads one Space whatever client it is given.
+2. **Export the memory layer** (`<mirabase_context>` block with escaping, `withoutCitationMarks`, recall timeout and
+   pause, background retain) from `@mirabase/sdk/developer` and `mirabase`. It is copied into the Vercel AI and Mastra
+   packages now; security-relevant code should live in one place.
+3. **Ship the tool specs** (names, descriptions, strict schemas, handlers) in the SDKs, so the integrations and any
+   new framework wrap the same definitions.
+4. **Done: both SDKs read `MIRABASE_API_URL` from the environment**, as the CLI, the agent plugin
+   and `pnpm dev:stack` do.
+5. **A structured read of a conversation** (its messages with roles, tool calls and ids). Histories and sessions
+   parse the Entry's text view today, so tool calls and their results are not kept. The text view escapes nothing,
+   so the conversation store writes and checks its own encoding (`js/_shared/conversation.ts`,
+   `python/_shared/_shared.py`): a line inside a message that starts with `[` is escaped, and every batch is marked
+   with the number of messages and a digest of their roles. Batches written by other code are not read back.
+   It would also end the cost of reading: the API has no way to read the text of several Entries in one request, so a
+   new history or session object costs one list request per 100 batches of the session plus one request per batch
+   read. The store therefore reads the most recent 20 batches only (`maxBatches`, `max_batches`); at 120
+   reads a minute that is still about five new history objects a minute per key (a self-hosted server allows 600
+   reads a minute per key by default). The smallest change that removes
+   it: `include=text` on `GET /v2/entries`, returning each listed Entry's text view inline up to a size cap, so a
+   session is read in one request per page.
+6. **`Prefer: wait` on merge** (or a merged-and-indexed signal): right after a merge, an answer still cited the
+   previous version for about two seconds, until indexing caught up; `branch-review` polls `files.stat` meanwhile.
+7. **Publishing the SDKs** to npm and PyPI, so the integrations' dependencies install without `file:` and path
+   sources.

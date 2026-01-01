@@ -1,0 +1,63 @@
+{
+  "name": "@mirabase/migrate",
+  "version": "0.11.0",
+  "description": "Import memories and conversations exported from Mem0, Zep or Letta into Mirabase, from JSON files on your disk",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mirabase-migrate": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://mirabase.io/developers",
+  "keywords": [
+    "mirabase",
+    "migrate",
+    "import",
+    "agent-memory",
+    "ai-agents",
+    "memory",
+    "mem0",
+    "zep",
+    "letta"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.build.json && vitest run"
+  },
+  "peerDependencies": {
+    "@mirabase/sdk": ">=0.11.0 <0.12.0"
+  },
+  "devDependencies": {
+    "@mirabase/sdk": "link:../.sdk/developer"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mirabase/mirabase.git",
+    "directory": "integrations/migrate"
+  },
+  "bugs": {
+    "url": "https://github.com/mirabase/mirabase/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

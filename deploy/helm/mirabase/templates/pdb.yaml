@@ -1,0 +1,13 @@
+{{- with .Values.api.podDisruptionBudget }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "mirabase.fullname" $ }}-api
+  labels:
+    {{- include "mirabase.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ .minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "mirabase.selector" (dict "root" $ "component" "api") | nindent 6 }}
+{{- end }}

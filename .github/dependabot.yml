@@ -1,0 +1,68 @@
+# Dependency update proposals. Security updates are separate (Settings -> Code security -> Dependabot security
+# updates) and are not limited by the schedule below.
+#
+# During the transition, pull requests are not merged on GitHub (CONTRIBUTING.md, "How approved pull requests reach
+# main"), so version updates are switched off with a pull request limit of 0; security updates still open. Raise
+# the limits when main is developed on GitHub directly. Until then nothing proposes new action SHAs: review the
+# pinned actions and the pinned scanner versions in the release workflows by hand before each release
+# (docs/releasing.md, "Every release").
+#
+# Not covered on purpose: the engine Dockerfile's base images and Alpine packages are pinned by digest and exact
+# revision together with schema/scripts/toolchain-lock.mjs, which verifies the two match; update them by hand, in one
+# change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    labels: ["type/chore"]
+
+  # The integrations are a pnpm workspace of their own and are published with every release.
+  - package-ecosystem: npm
+    directories: [/, /integrations]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+    labels: ["type/chore"]
+
+  # The Python integrations, published to PyPI with every release: one uv project and lockfile each.
+  - package-ecosystem: uv
+    directories:
+      - /integrations/python/crewai
+      - /integrations/python/langchain
+      - /integrations/python/langgraph
+      - /integrations/python/llamaindex
+      - /integrations/python/openai-agents
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      python:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+    labels: ["type/chore"]
+
+  - package-ecosystem: gomod
+    directories: [/clients/mirabase-cli, /sdk-go]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      go:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+    labels: ["type/chore"]

@@ -1,0 +1,63 @@
+{
+  "count": 6,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000001",
+      "memory": "Prefers window seats on long flights",
+      "user_id": "nora",
+      "categories": [
+        "travel",
+        "preferences"
+      ],
+      "metadata": null,
+      "created_at": "2026-03-02T09:15:00Z",
+      "updated_at": "2026-03-02T09:15:00Z"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000002",
+      "memory": "Is allergic to shellfish",
+      "user_id": "nora",
+      "categories": [
+        "health"
+      ],
+      "created_at": "2026-03-04T18:40:12.864647-07:00",
+      "updated_at": "2026-03-04T18:40:12.864647-07:00"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000003",
+      "memory": "Works at a bakery in Lyon",
+      "user_id": "omar",
+      "session_id": "run-9",
+      "created_at": "2026-04-11T07:00:00Z"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000004",
+      "memory": "Has a dentist appointment on Tuesday",
+      "user_id": "omar",
+      "expiration_date": "2026-04-20",
+      "created_at": "2026-04-12T07:00:00Z"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000005",
+      "memory": "Lives in Porto",
+      "user_id": "omar",
+      "replaced_by": "7b1f3c1e-0001-4a10-9a01-000000000003",
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000006",
+      "memory": "   ",
+      "user_id": "omar",
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "id": "7b1f3c1e-0001-4a10-9a01-000000000007",
+      "memory": "Answers support tickets in French",
+      "agent_id": "helpdesk",
+      "user_id": null,
+      "created_at": "2026-05-01T00:00:00Z"
+    }
+  ]
+}

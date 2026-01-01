@@ -1,0 +1,4 @@
+# Written by configure.mjs for your API URL.
+.mcp.json
+.cursor/
+.vscode/

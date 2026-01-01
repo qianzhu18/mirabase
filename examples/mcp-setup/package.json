@@ -1,0 +1,15 @@
+{
+  "name": "example-mcp-setup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env configure.mjs && node --env-file-if-exists=.env smoke.mjs",
+    "configure": "node --env-file-if-exists=.env configure.mjs",
+    "smoke": "node --env-file-if-exists=.env smoke.mjs",
+    "e2e": "node --env-file-if-exists=.env configure.mjs && node --env-file-if-exists=.env smoke.mjs"
+  },
+  "dependencies": {
+    "@mirabase/mcp": "file:../../integrations/mcp"
+  }
+}

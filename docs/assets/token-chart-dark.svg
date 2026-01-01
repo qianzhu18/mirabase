@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="282" viewBox="0 0 820 282" role="img" aria-labelledby="title desc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">
+<title id="title">Input tokens per question on LoCoMo, Claude Haiku answering</title><desc id="desc">Bar chart of input tokens per question on LoCoMo with Claude Haiku answering. Whole conversation in the prompt: 31,299 tokens, 86.10% accuracy. Mirabase context (deep tier, 4,000-token budget): 5,510 tokens, 82.92% accuracy. 82% fewer input tokens, 96% of the accuracy.</desc>
+<rect width="100%" height="100%" fill="#111112"/>
+<text x="24" y="40" fill="#ececea" font-size="20" font-weight="700">82% fewer input tokens, 96% of the accuracy</text>
+<text x="24" y="66" fill="#a4a4aa" font-size="14">Input tokens per question on LoCoMo, Claude Haiku answering</text>
+<text x="792" y="96" fill="#a4a4aa" font-size="13" text-anchor="end" letter-spacing="1">ACCURACY</text>
+<text x="292" y="96" fill="#a4a4aa" font-size="13" letter-spacing="1">INPUT TOKENS PER QUESTION</text>
+<path d="M292 104 L292 238" stroke="#77777d" stroke-width="1"/>
+<path d="M292 238 L612 238" stroke="#46464c" stroke-width="1"/>
+<path d="M292 238 L292 243" stroke="#77777d" stroke-width="1"/>
+<text x="292" y="260" fill="#a4a4aa" font-size="12.5" text-anchor="middle">0</text>
+<path d="M383.42857142857144 238 L383.42857142857144 243" stroke="#77777d" stroke-width="1"/>
+<text x="383.42857142857144" y="260" fill="#a4a4aa" font-size="12.5" text-anchor="middle">10,000</text>
+<path d="M474.85714285714283 238 L474.85714285714283 243" stroke="#77777d" stroke-width="1"/>
+<text x="474.85714285714283" y="260" fill="#a4a4aa" font-size="12.5" text-anchor="middle">20,000</text>
+<path d="M566.2857142857142 238 L566.2857142857142 243" stroke="#77777d" stroke-width="1"/>
+<text x="566.2857142857142" y="260" fill="#a4a4aa" font-size="12.5" text-anchor="middle">30,000</text>
+<text x="24" y="134" fill="#ececea" font-size="15.5" font-weight="700">Whole conversation</text>
+<text x="24" y="153" fill="#a4a4aa" font-size="13.5">in the prompt</text>
+<rect x="292" y="122" width="286.2" height="30" fill="#4b4b52"/>
+<text x="588.2" y="142.5" fill="#ececea" font-size="15.5"><tspan font-weight="700">31,299</tspan><tspan fill="#a4a4aa"> tokens</tspan></text>
+<text x="792" y="142.5" fill="#ececea" font-size="15.5" text-anchor="end">86.10%</text>
+<text x="24" y="200" fill="#ececea" font-size="15.5" font-weight="700">Mirabase context</text>
+<text x="24" y="219" fill="#a4a4aa" font-size="13.5">deep tier, 4,000-token budget</text>
+<rect x="292" y="188" width="50.4" height="30" fill="#9ec0ea"/>
+<text x="352.4" y="208.5" fill="#ececea" font-size="15.5"><tspan font-weight="700">5,510</tspan><tspan fill="#a4a4aa"> tokens</tspan><tspan fill="#9ec0ea" font-weight="700">  −82%</tspan></text>
+<path d="M578.2 152 L578.2 218" stroke="#77777d" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="792" y="208.5" fill="#ececea" font-size="15.5" text-anchor="end">82.92%</text>
+</svg>

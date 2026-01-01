@@ -1,0 +1,223 @@
+# Starter deployment: the engine, PostgreSQL, a small local embedding model and a stand-in answer model. For trying
+# Mirabase and for development on one machine.
+#
+#   docker compose -f compose.quickstart.yml up -d --wait
+#   eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
+#   docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
+#
+# On the first start the engine migrates the database, opens a tenant named `local` with the `default` Space, and
+# keeps a root API key in the data volume (the `env` command above prints it; the log shows only its prefix). Originals are kept on the
+# engine's volume and semantic search runs inside PostgreSQL.
+#
+# Models. Search by meaning works out of the box: the `embeddings` service runs Qwen3-Embedding-0.6B (Apache-2.0,
+# 1024 dimensions, Chinese and English among 100+ languages) on the CPU with llama.cpp. The first start downloads the
+# model once (610 MiB, checked against its SHA-256) into the `models` volume; `logs -f embed-model` shows the progress.
+# A stand-in model (examples/stub-model) answers and extracts memories so the whole loop works without a model key.
+# `./scripts/setup-models.sh` finds the provider keys in your shell and a local Ollama, writes the settings to `.env`
+# next to this file and checks them; or write them yourself (docs/configuration.md, "Models"). Every variable in that
+# `.env` reaches the engine. MIRABASE_EMBEDDING=hash there turns the embedding model off (no download; search then
+# ranks by shared words).
+#
+# Limits: one engine process on one machine; exact vector search over at most MIRABASE_PG_DENSE_MAX_POINTS chunks per
+# query (50,000 by default); embedding on the CPU (a few chunks per second). Beyond that, use docker-compose.yml
+# (production on one machine) or the Helm chart (docs/self-hosting.md). Nothing is published beyond 127.0.0.1.
+#
+# Not for real data, and not for a machine others can reach: the database passwords are fixed and written in this file,
+# and the API and its signed upload URLs are plain HTTP. Keep it on 127.0.0.1; for anything you would mind losing or
+# leaking, use docker-compose.yml. Starter data does not move to the other stack (docs/self-hosting.md).
+#
+# `docker compose -f compose.quickstart.yml down` keeps the data; `down -v` deletes it, key included.
+name: mirabase-quickstart
+
+x-engine-image: &engine-image
+  # Until the first release no engine image is published, so Compose builds it from this checkout and never tries to
+  # pull it (a pull would fail with "denied"). The release switches this to the published image (docs/releasing.md).
+  image: ${MIRABASE_IMAGE:-mirabase-engine:local}
+  pull_policy: never
+  build:
+    context: .
+    dockerfile: apps/mirabase-engine/Dockerfile
+
+# Docker keeps container output in a file that grows without limit unless it is capped.
+x-logging: &logging
+  driver: local
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    image: ${MIRABASE_PG_IMAGE:-postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_PG_MEMORY:-2g}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: mirabase
+      # PostgreSQL is reachable only on this Compose network. Change these before you put real data in: they are
+      # set when the database is created, on the first start, and changing them later locks the engine out.
+      POSTGRES_PASSWORD: ${MIRABASE_STARTER_ADMIN_PASSWORD:-mirabase-starter-admin}
+      MIRABASE_OWNER_PASSWORD: ${MIRABASE_STARTER_OWNER_PASSWORD:-mirabase-starter-owner}
+      MIRABASE_RUNTIME_PASSWORD: ${MIRABASE_STARTER_RUNTIME_PASSWORD:-mirabase-starter-runtime}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on an empty data directory: the owner and runtime roles (neither a superuser nor BYPASSRLS).
+      - ./deploy/quickstart/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mirabase"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # The stand-in model: quotes the best matching sentence of the evidence and keeps each sentence as a memory. Not a
+  # language model; it runs from this repository in the engine image, so it needs no extra download.
+  stub-model:
+    <<: *engine-image
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    command: ["node", "/stub/server.mjs"]
+    environment:
+      STUB_MODEL_HOST: 0.0.0.0
+      STUB_MODEL_PORT: "4414"
+      STUB_MODEL_DOCUMENTS: "on"
+    volumes:
+      - ./examples/stub-model:/stub:ro
+
+  # One-shot: puts the embedding model into the `models` volume (deploy/embeddings/fetch-model.sh). Pinned by revision
+  # and SHA-256; it tries Hugging Face, then ModelScope. MIRABASE_EMBED_MODEL_URL names a mirror of the same file instead.
+  embed-model:
+    image: ${MIRABASE_CURL_IMAGE:-curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69}
+    user: "0"
+    logging: *logging
+    environment:
+      MIRABASE_EMBEDDING: ${MIRABASE_EMBEDDING:-local}
+      MIRABASE_EMBED_URL: ${MIRABASE_EMBED_URL:-http://embeddings:8080/v1}
+      MODEL_FILE: Qwen3-Embedding-0.6B-Q8_0.gguf
+      MODEL_URL: ${MIRABASE_EMBED_MODEL_URL:-}
+      MODEL_SOURCES: >-
+        https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf
+        https://modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/a6804f0dece24ece939f52ffa3316fd650ca1839/Qwen3-Embedding-0.6B-Q8_0.gguf
+      MODEL_SHA256: 06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+      MODEL_BYTES: "639150592"
+    volumes:
+      - models:/models
+      - ./deploy/embeddings/fetch-model.sh:/fetch-model.sh:ro
+    entrypoint: ["/bin/sh", "/fetch-model.sh"]
+
+  # The embedding model, served by llama.cpp on the CPU with an OpenAI-compatible API. Reachable only on this Compose
+  # network. Idle (a few MiB) when the engine is configured for another embedder.
+  embeddings:
+    image: ${MIRABASE_EMBED_IMAGE:-ghcr.io/ggml-org/llama.cpp:server@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca}
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_EMBED_MEMORY:-2g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      embed-model: { condition: service_completed_successfully }
+    volumes:
+      - models:/models:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -e /models/.unused ]; then
+          echo "the bundled embedding model is not used; idle"
+          # Until the settings name this service again: `embed-model` then removes the mark and puts the file here.
+          # This container is not recreated for that (its own configuration did not change), so it has to notice.
+          trap 'exit 0' TERM INT
+          while [ -e /models/.unused ] || [ ! -f /models/Qwen3-Embedding-0.6B-Q8_0.gguf ]; do sleep 2 & wait $$!; done
+          trap - TERM INT
+          echo "the bundled embedding model is used now; starting it"
+        fi
+        exec /app/llama-server --model /models/Qwen3-Embedding-0.6B-Q8_0.gguf --alias qwen3-embedding-0.6b \
+          --embeddings --pooling last --ctx-size 2048 --batch-size 2048 --ubatch-size 2048 --parallel 1 \
+          --host 0.0.0.0 --port 8080
+    healthcheck:
+      # Healthy while idle (the first process is still the shell above), then when the model server answers.
+      test: ["CMD-SHELL", "[ \"$$(cat /proc/1/comm)\" != llama-server ] || curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 60s
+
+  engine:
+    <<: *engine-image
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${MIRABASE_ENGINE_MEMORY:-4g}
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # On SIGTERM workers stop claiming and finish running jobs for MIRABASE_WORKER_DRAIN_SECONDS (25 by default); Compose's
+    # own default of 10 seconds would kill them first, and an interrupted job counts as a failed attempt.
+    stop_grace_period: 40s
+    command: ["node", "dist/starter/main.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      embeddings: { condition: service_healthy }
+    # Every variable in `.env` next to this file reaches the engine (model settings, limits); the `environment` entries
+    # below win over it. ./scripts/setup-models.sh writes that file.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MIRABASE_DEVELOPER_API: "on"
+      # `.env` may set MIRABASE_PORT, the port published on the host; inside the container the engine stays on 4010.
+      MIRABASE_PORT: "4010"
+      MIRABASE_DATABASE_URL: postgres://mirabase_runtime:${MIRABASE_STARTER_RUNTIME_PASSWORD:-mirabase-starter-runtime}@postgres:5432/mirabase?sslmode=disable
+      MIRABASE_JOB_NOTIFY_DATABASE_URL: postgres://mirabase_runtime:${MIRABASE_STARTER_RUNTIME_PASSWORD:-mirabase-starter-runtime}@postgres:5432/mirabase?sslmode=disable
+      MIRABASE_MIGRATION_DATABASE_URL: postgres://mirabase_owner:${MIRABASE_STARTER_OWNER_PASSWORD:-mirabase-starter-owner}@postgres:5432/mirabase?sslmode=disable
+      MIRABASE_PUBLIC_BASE_URL: http://127.0.0.1:${MIRABASE_PORT:-4010}
+      MIRABASE_OBJECT_STORE_DRIVER: local
+      MIRABASE_OBJECT_STORE_LOCAL_DIR: /var/lib/mirabase/objects
+      MIRABASE_CAPTURE_ORIGIN_STORE: object
+      MIRABASE_SEARCH_PROJECTION_STORE: pg
+      MIRABASE_PG_DENSE_SEARCH: "on"
+      # The bundled model by default. Another OpenAI-compatible server: MIRABASE_EMBED_URL, MIRABASE_EMBED_MODEL and
+      # MIRABASE_EMBED_DIM in `.env`; MIRABASE_EMBEDDING=hash for none (docs/configuration.md, "Models"). Choose before
+      # you write data: after a change the engine re-embeds everything in the background.
+      MIRABASE_EMBEDDING: ${MIRABASE_EMBEDDING:-local}
+      MIRABASE_EMBED_URL: ${MIRABASE_EMBED_URL:-http://embeddings:8080/v1}
+      MIRABASE_EMBED_MODEL: ${MIRABASE_EMBED_MODEL:-qwen3-embedding-0.6b}
+      # Sized for a model on the CPU: small requests, one at a time, so that none outlasts the two-minute request limit.
+      MIRABASE_EMBED_BATCH_LIMIT: ${MIRABASE_EMBED_BATCH_LIMIT:-8}
+      MIRABASE_EMBED_MAX_INFLIGHT: ${MIRABASE_EMBED_MAX_INFLIGHT:-2}
+      # Passed through from your shell too, when set there.
+      MIRABASE_EMBED_API_KEY:
+      MIRABASE_EMBED_DIM:
+      MIRABASE_EMBED_SEND_DIMENSIONS:
+      DASHSCOPE_API_KEY:
+      MIRABASE_DASHSCOPE_EMBED_MODEL:
+      MIRABASE_ORPHAN_UPLOAD_CLEANUP_INTERVAL_SECONDS: "3600"
+      MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE: "100"
+      MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE: "100"
+      MIRABASE_WORKERS: "2"
+      MIRABASE_DB_POOL_SIZE: "12"
+      # Self-hosted: no storage or monthly-write quota unless you set one in `.env` (docs/configuration.md, "Limits").
+      MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES: ${MIRABASE_DEVELOPER_TENANT_STORAGE_BYTES:-0}
+      MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES: ${MIRABASE_DEVELOPER_SPACE_STORAGE_BYTES:-0}
+      MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH: ${MIRABASE_DEVELOPER_TENANT_WRITES_PER_MONTH:-0}
+      MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH: ${MIRABASE_DEVELOPER_SPACE_WRITES_PER_MONTH:-0}
+      # The stand-in model costs nothing, so background steps run at once instead of after a quiet period.
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://stub-model:4414/v1}
+      LLM_MODEL: ${LLM_MODEL:-stub-answer}
+      LLM_API_KEY: ${LLM_API_KEY:-stub-not-a-secret}
+      MIRABASE_AUTO_SUMMARIZE_DELAY_SECONDS: ${MIRABASE_AUTO_SUMMARIZE_DELAY_SECONDS:-0}
+      MIRABASE_AUTO_DISTILL_DELAY_SECONDS: ${MIRABASE_AUTO_DISTILL_DELAY_SECONDS:-0}
+    # Lets MIRABASE_EMBED_URL and LLM_BASE_URL reach a model server on the host on Linux too (Docker Desktop has it).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${MIRABASE_PORT:-4010}:4010"
+    volumes:
+      - storage:/var/lib/mirabase
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4010/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 120s
+
+volumes:
+  pgdata:
+  storage:
+  models:

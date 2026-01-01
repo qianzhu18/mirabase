@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mirabase.fullname" . }}-api
+  labels:
+    {{- include "mirabase.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  {{- if not .Values.api.autoscaling.enabled }}
+  replicas: {{ .Values.api.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "mirabase.selector" (dict "root" . "component" "api") | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels:
+        {{- include "mirabase.selector" (dict "root" . "component" "api") | nindent 8 }}
+      annotations:
+        {{- include "mirabase.checksums" . | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # No service links: a Service named `mirabase` (this chart's, when the release is called mirabase) would make the
+      # kubelet inject MIRABASE_PORT=tcp://<cluster ip>:<port> into the pod, over the engine's own setting of that name.
+      enableServiceLinks: false
+      serviceAccountName: {{ include "mirabase.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # MIRABASE_HTTP_DRAIN_SECONDS plus the bounded shutdown.
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: api
+          image: {{ include "mirabase.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/developer-server.js"]
+          ports:
+            - { name: http, containerPort: 4010 }
+          env:
+            - { name: MIRABASE_PORT, value: "4010" }
+            - { name: MIRABASE_ROLE, value: "ingest,retriever" }
+            - { name: MIRABASE_DB_POOL_SIZE, value: {{ .Values.api.dbPoolSize | quote }} }
+          envFrom:
+            {{- include "mirabase.envFrom" . | nindent 12 }}
+          {{- include "mirabase.probes" . | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - { name: storage, mountPath: /var/lib/mirabase }
+      volumes:
+        - name: storage
+          {{- include "mirabase.storageVolume" . | nindent 10 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

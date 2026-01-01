@@ -1,0 +1,137 @@
+# GoReleaser (v2) for the mirabase CLI: darwin and linux, arm64 and amd64, tar.gz archives with the licence files and
+# a SHA256SUMS file, uploaded to the GitHub release of the version tag, and the Homebrew formula in the tap
+# mirabase/homebrew-tap updated to point at them.
+#
+# In a release this runs from .github/workflows/release.yml (job `cli`), after the SDKs are published. The repository's
+# version tags (vX.Y.Z) are shared by the engine, the SDKs and the CLI; the workflow passes the tag in
+# GORELEASER_CURRENT_TAG so the Go SDK's own tags (sdk-go/vX.Y.Z) on the same commit are never picked up.
+#
+# Locally, from clients/mirabase-cli/ (nothing is uploaded):
+#   goreleaser check
+#   goreleaser release --snapshot --clean      # version <next patch>-snapshot, formula in dist/homebrew/
+version: 2
+project_name: mirabase
+
+before:
+  hooks:
+    - go mod verify
+    - go test ./...
+
+builds:
+  - id: mirabase
+    main: ./cmd/mirabase
+    binary: mirabase
+    # Pure Go: go-fuse talks to the kernel (Linux) or macFUSE / FUSE-T (macOS) without cgo, so every target
+    # cross-compiles from one machine.
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    # Same commit, same bytes: file times come from the commit, not the build machine's clock.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# Sign and notarize the macOS binaries with an Apple Developer ID, from any OS (GoReleaser uses quill, no Xcode).
+# Off until the maintainers' Developer ID credentials are in the release environment; then every darwin binary is
+# signed with the hardened runtime and notarized before it is archived. Set as repository secrets of the release
+# workflow:
+#   MACOS_SIGN_P12          the Developer ID Application certificate and key, .p12, base64
+#   MACOS_SIGN_PASSWORD     the .p12 password
+#   MACOS_NOTARY_ISSUER_ID  App Store Connect API key: issuer id
+#   MACOS_NOTARY_KEY_ID     App Store Connect API key: key id
+#   MACOS_NOTARY_KEY        App Store Connect API key: the .p8 file, base64
+# Once on, remove the quarantine hook in homebrew_casks below.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids: [mirabase]
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m
+
+archives:
+  - id: mirabase
+    ids: [mirabase]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # The binaries link third-party BSD-licensed code; its notices travel with every archive.
+    files:
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: NOTICE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: THIRD_PARTY_LICENSES
+        info:
+          mtime: "{{ .CommitDate }}"
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+# The release notes are written before this runs (release-notes.yml drafts the release from CHANGELOG.md and the
+# merged pull requests); GoReleaser only adds the archives to that draft and publishes it.
+changelog:
+  disable: true
+
+release:
+  github:
+    owner: "{{ .Env.GITHUB_REPOSITORY_OWNER }}"
+    name: mirabase
+  name_template: "Mirabase {{ .Version }}"
+  use_existing_draft: true
+  mode: keep-existing
+  draft: false
+  prerelease: auto
+  # A published asset never changes: a second upload of the same name fails instead of replacing it.
+  replace_existing_artifacts: false
+
+# A cask, not a formula: GoReleaser 2.10 and later write prebuilt binaries as casks (`brews` is deprecated), and
+# Homebrew installs casks on macOS and Linux. Users run `brew install mirabase/tap/mirabase`.
+homebrew_casks:
+  - name: mirabase
+    ids: [mirabase]
+    binaries: [mirabase]
+    repository:
+      owner: "{{ .Env.GITHUB_REPOSITORY_OWNER }}"
+      name: homebrew-tap
+      branch: main
+      # A one-hour installation token of the GitHub App that may write to the tap only (release.yml mints it).
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    commit_author:
+      name: mirabase-release
+      email: opensource@mirabase.io
+    commit_msg_template: "mirabase {{ .Version }}"
+    homepage: "https://mirabase.io/developers"
+    description: "Mount, sync and version a Mirabase Space from the command line"
+    license: "Apache-2.0"
+    # Release candidates go to the GitHub release only; the cask follows final versions.
+    skip_upload: auto
+    caveats: |
+      `mirabase sync` works everywhere. `mirabase mount` needs FUSE:
+        macOS: macFUSE or FUSE-T, installed separately;
+        Linux: fuse3 (fusermount3) from your distribution.
+    hooks:
+      post:
+        # The binary is not notarized yet (clients/mirabase-cli/packaging/README.md); without this, Gatekeeper blocks
+        # the first run of a binary that Homebrew downloaded. Remove once releases are signed and notarized.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{" }}staged_path}}/mirabase"], must_succeed: false
+          end

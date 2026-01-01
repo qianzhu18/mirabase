@@ -1,0 +1,33 @@
+# Release scan rules for packages and images (scripts/publish/release-scan.sh): gitleaks' default rules plus the
+# project's own. Deployment-specific values (account ids, operator mailboxes, beta tenant names) are not written here:
+# the release workflow passes them as a second rules file from a secret (MIRABASE_RELEASE_SCAN_RULES).
+title = "mirabase release scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "mirabase-api-key"
+description = "Mirabase API key"
+regex = '''mb_live_[A-Za-z0-9_-]{43}'''
+keywords = ["mb_live_"]
+
+[[rules]]
+id = "mirabase-mcp-token"
+description = "Mirabase MCP OAuth access or refresh token"
+regex = '''mb(at|rt)_[A-Za-z0-9_-]{32,}'''
+keywords = ["mbat_", "mbrt_"]
+
+[[rules]]
+id = "mirabase-invitation-token"
+description = "Mirabase team invitation token"
+regex = '''mbi_[A-Za-z0-9_-]{40,}'''
+keywords = ["mbi_"]
+
+# The engine's migrations pin their SQL with SHA-256 constants (`*_CHECKSUM = "<64 hex>"`), which the generic rule reads
+# as API keys.
+[[allowlists]]
+description = "migration checksum constants"
+paths = ['''(^|/)(dist|src)/migrations/[^/]+\.(js|ts)$''']
+regexTarget = "line"
+regexes = ['''_CHECKSUM = "[0-9a-f]{64}"''']

@@ -1,0 +1,70 @@
+{
+  "user_id": "nora",
+  "threads": [
+    {
+      "thread_id": "trip-planning",
+      "messages": [
+        {
+          "role": "user",
+          "content": "I want to visit Kyoto in autumn.",
+          "created_at": "2026-06-01T08:00:00Z",
+          "thread_uuid": "t-1"
+        },
+        {
+          "role": "assistant",
+          "content": "Late November has the best leaves.",
+          "created_at": "2026-06-01T08:00:05Z"
+        }
+      ]
+    },
+    {
+      "thread_id": "empty",
+      "messages": []
+    }
+  ],
+  "edges": [
+    {
+      "uuid": "e-1",
+      "name": "PLANS_TRIP",
+      "fact": "Nora plans to visit Kyoto in late November",
+      "source_node_uuid": "n-1",
+      "target_node_uuid": "n-2",
+      "created_at": "2026-06-01T08:01:00Z",
+      "valid_at": "2026-06-01T08:00:00Z",
+      "invalid_at": null,
+      "expired_at": null
+    },
+    {
+      "uuid": "e-2",
+      "name": "LIVES_IN",
+      "fact": "Nora lives in Porto",
+      "source_node_uuid": "n-1",
+      "target_node_uuid": "n-3",
+      "created_at": "2026-01-01T00:00:00Z",
+      "invalid_at": "2026-04-01T00:00:00Z"
+    }
+  ],
+  "episodes": [
+    {
+      "uuid": "ep-1",
+      "content": "Packing list: rain jacket, rail pass, camera.",
+      "source": "text",
+      "source_description": "packing note",
+      "created_at": "2026-06-02T00:00:00Z"
+    },
+    {
+      "uuid": "ep-2",
+      "content": "user: I want to visit Kyoto in autumn.",
+      "source": "message",
+      "created_at": "2026-06-01T08:00:00Z"
+    }
+  ],
+  "nodes": [
+    {
+      "uuid": "n-1",
+      "name": "Nora",
+      "summary": "A traveller.",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

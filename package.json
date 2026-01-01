@@ -1,0 +1,55 @@
+{
+  "name": "mirabase",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.14.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter \"./packages/*\" build && pnpm -r typecheck",
+    "lint": "biome lint --error-on-warnings . && pnpm check:versions && pnpm check:boundaries",
+    "check:boundaries": "node scripts/architecture/check-module-boundaries.mjs",
+    "check:versions": "node scripts/quality/check-workspace-versions.mjs",
+    "test:unit": "pnpm --filter @mirabase/engine test:unit",
+    "test:packages": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./packages/*\" test",
+    "test:sdk": "pnpm --filter @mirabase/sdk test",
+    "test:python": "cd sdk-python && PYTHONPATH=src python3 -m unittest discover -s tests",
+    "test:go": "cd clients/mirabase-cli && go test ./...",
+    "test": "pnpm test:packages && pnpm test:unit && pnpm test:sdk",
+    "test:integration": "pnpm --filter @mirabase/engine test",
+    "test:stack:up": "docker compose -f docker-compose.test.yml -p mirabase-test up -d --wait",
+    "test:stack:down": "docker compose -f docker-compose.test.yml -p mirabase-test down --volumes",
+    "dev:stack": "bash scripts/dev/stack.sh up",
+    "dev:stack:down": "bash scripts/dev/stack.sh down",
+    "env:reference": "node scripts/quality/env-reference.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "supportedArchitectures": {
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "cpu": [
+        "x64",
+        "arm64"
+      ],
+      "libc": [
+        "glibc",
+        "musl"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "@types/node": "^26.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9",
+    "zod": "^4.6.7"
+  }
+}

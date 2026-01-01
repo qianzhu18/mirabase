@@ -1,0 +1,22 @@
+name: Documentation
+description: Something in the docs is wrong, missing or unclear.
+labels: ["type/docs", "area/docs", "triage"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The file or section, for example docs/self-hosting.md, "Migrations".
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: Quote the sentence or command, and say what happened when you followed it.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested text

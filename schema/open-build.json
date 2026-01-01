@@ -1,0 +1,6 @@
+{
+  "$comment": "Read by schema/scripts/developer-public-spec.mjs. The open build serves no operation of these features (the server refuses to start with them configured), and its document names the server it was fetched from. Operations of the dropped surfaces (the hosted service's console and operator) are in neither document of this repository.",
+  "dropFeatures": ["billing", "mcp-oauth"],
+  "dropSurfaces": ["console", "operator"],
+  "servers": [{ "url": "/", "description": "This deployment: paths are relative to the address this document was served from" }]
+}

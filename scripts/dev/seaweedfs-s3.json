@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "mirabase-dev",
+      "credentials": [{ "accessKey": "mirabase-dev", "secretKey": "mirabase-dev-password" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/mirabase/mirabase/discussions
+    about: Ask and discuss in GitHub Discussions.
+  - name: Roadmap and votes
+    url: https://mirabase.io/roadmap
+    about: See what is in progress and planned, and vote for what you want next.
+  - name: Chat on Discord
+    url: https://discord.gg/6ABG3vbdn5
+    about: Talk with users and maintainers.
+  - name: Mirabase Cloud account or billing
+    url: https://mirabase.io/en/developers/contact
+    about: support@mirabase.io, the hosted service's support. This repository covers the open-source code.
+  - name: Security vulnerabilities
+    url: https://github.com/mirabase/mirabase/security/policy
+    about: Report privately; see SECURITY.md.

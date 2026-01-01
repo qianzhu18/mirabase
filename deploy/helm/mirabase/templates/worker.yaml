@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mirabase.fullname" . }}-worker
+  labels:
+    {{- include "mirabase.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "mirabase.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mirabase.selector" (dict "root" . "component" "worker") | nindent 8 }}
+      annotations:
+        {{- include "mirabase.checksums" . | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # No service links (see api.yaml).
+      enableServiceLinks: false
+      serviceAccountName: {{ include "mirabase.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ add .Values.worker.drainSeconds 30 }}
+      containers:
+        - name: worker
+          image: {{ include "mirabase.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/developer-server.js"]
+          # Workers serve only /health, /ready and /metrics; nothing routes traffic to them.
+          ports:
+            - { name: http, containerPort: 4010 }
+          env:
+            - { name: MIRABASE_PORT, value: "4010" }
+            - { name: MIRABASE_ROLE, value: worker }
+            - { name: MIRABASE_WORKERS, value: {{ .Values.worker.workers | quote }} }
+            - { name: MIRABASE_MEDIA_WORKERS, value: {{ .Values.worker.mediaWorkers | quote }} }
+            - { name: MIRABASE_ENRICH_WORKERS, value: {{ .Values.worker.enrichWorkers | quote }} }
+            - { name: MIRABASE_DB_POOL_SIZE, value: {{ .Values.worker.dbPoolSize | quote }} }
+            - { name: MIRABASE_WORKER_DRAIN_SECONDS, value: {{ .Values.worker.drainSeconds | quote }} }
+          envFrom:
+            {{- include "mirabase.envFrom" . | nindent 12 }}
+          {{- include "mirabase.livenessProbes" . | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            - { name: storage, mountPath: /var/lib/mirabase }
+      volumes:
+        - name: storage
+          {{- include "mirabase.storageVolume" . | nindent 10 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

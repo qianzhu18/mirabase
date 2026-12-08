@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mirabase Local Dashboard</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div>
+          <div class="brand-name">Mirabase</div>
+          <div class="brand-sub">Local Control Plane</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="overview">Overview &amp; Queue</button>
+        <button class="nav-item" data-tab="agents">Agents &amp; Permissions</button>
+        <button class="nav-item" data-tab="files">Spaces &amp; Files</button>
+        <button class="nav-item" data-tab="playground">Retrieval Playground</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill" id="conn-pill">
+          <span class="dot" id="conn-dot"></span>
+          <span id="conn-text">Checking...</span>
+        </div>
+        <div class="meta-line" id="cli-version">CLI: dev</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Overview &amp; Queue</h1>
+          <p class="subtitle" id="page-subtitle">Engine health, vectorization queue, and storage usage</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="mono-badge" id="base-url-badge">http://127.0.0.1:4010</span>
+          <button class="btn btn-secondary" id="refresh-btn">Refresh</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- TAB: OVERVIEW -->
+      <section class="tab-panel active" id="tab-overview">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-label">Engine Status</div>
+            <div class="card-value" id="stat-health">--</div>
+            <div class="card-meta" id="stat-version">--</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Embedding Queue</div>
+            <div class="card-value" id="stat-queue">--</div>
+            <div class="card-meta" id="stat-eta">ETA: --</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Total Storage / Writes</div>
+            <div class="card-value" id="stat-storage">--</div>
+            <div class="card-meta" id="stat-writes">--</div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <div>
+              <h2>Engine Connection</h2>
+              <p class="muted">Connected via local CLI proxy; keys stay on 127.0.0.1 and are never exposed to the browser.</p>
+            </div>
+          </div>
+          <form id="config-form" class="form-row">
+            <label class="field">
+              <span>Engine URL</span>
+              <input type="text" id="cfg-url" placeholder="http://127.0.0.1:4010" />
+            </label>
+            <label class="field">
+              <span>API Key (leave blank to keep current)</span>
+              <input type="password" id="cfg-key" placeholder="mb_live_..." />
+            </label>
+            <div class="field field-btn">
+              <button type="submit" class="btn btn-primary">Save Connection</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <h2>Spaces Usage Breakdown</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Space</th>
+                  <th>Space ID</th>
+                  <th>Storage</th>
+                  <th>Writes (Month)</th>
+                </tr>
+              </thead>
+              <tbody id="usage-tbody">
+                <tr><td colspan="4" class="muted">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: AGENTS & PERMISSIONS -->
+      <section class="tab-panel" id="tab-agents">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Connect Coding Agents (MCP)</h2>
+              <p class="muted">Auto-detects local agent configs and wires Mirabase MCP with optional scoped per-agent keys.</p>
+            </div>
+            <div class="controls-inline">
+              <label class="checkbox-label">
+                <input type="checkbox" id="agent-project-mode" />
+                <span>Project-level config</span>
+              </label>
+              <select id="agent-tools-mode">
+                <option value="lean">Tools: lean (/mcp/lean)</option>
+                <option value="full">Tools: full (/mcp)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row mt-12">
+            <label class="field">
+              <span>Key Policy on Connect</span>
+              <select id="agent-issue-role">
+                <option value="">Config only (use env MIRABASE_API_KEY)</option>
+                <option value="viewer">Issue Scoped Key: Viewer (read-only)</option>
+                <option value="editor">Issue Scoped Key: Editor (read + write)</option>
+                <option value="editor_confirm" selected>Issue Scoped Key: Editor + Memory Confirm</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Target Space Scope</span>
+              <select id="agent-space-select">
+                <option value="">All Spaces (unrestricted)</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="issued-key-banner" class="banner hidden mt-12"></div>
+
+          <div class="agent-grid mt-16" id="agent-grid">
+            <div class="muted">Scanning local agent configurations...</div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <div>
+              <h2>API Keys &amp; Permissions</h2>
+              <p class="muted">Manage issued keys and revoke access anytime.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Prefix</th>
+                  <th>Capabilities</th>
+                  <th>Last Used</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="keys-tbody">
+                <tr><td colspan="5" class="muted">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SPACES & FILES -->
+      <section class="tab-panel" id="tab-files">
+        <div class="split-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Spaces &amp; Tree</h2>
+              <select id="files-space-select"></select>
+            </div>
+            <div class="form-row mt-8">
+              <input type="text" id="new-space-name" placeholder="New space name (e.g. deepseek-test)" />
+              <button class="btn btn-secondary" id="create-space-btn">Create Space</button>
+            </div>
+            <div class="tree-breadcrumb mt-12">
+              <span class="mono-badge" id="tree-path">/</span>
+              <button class="btn btn-small" id="tree-up-btn">Up</button>
+            </div>
+            <div class="tree-list mt-8" id="tree-list">
+              <div class="muted">Select a space to browse files.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 id="preview-title">File Preview / Quick Write</h2>
+            </div>
+            <div class="form-col">
+              <label class="field">
+                <span>Path</span>
+                <input type="text" id="write-path" placeholder="/notes/test.md" />
+              </label>
+              <label class="field">
+                <span>Content</span>
+                <textarea id="write-content" rows="16" placeholder="Select a file on the left to preview, or write Markdown here and click Save File."></textarea>
+              </label>
+              <div class="controls-inline">
+                <button class="btn btn-primary" id="save-file-btn">Save File (PUT)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: RETRIEVAL PLAYGROUND -->
+      <section class="tab-panel" id="tab-playground">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Retrieval &amp; Context Compiler</h2>
+              <p class="muted">Test semantic search, token-budgeted context packs, and cited answers with latency measurement.</p>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="field">
+              <span>Space</span>
+              <select id="pg-space-select"></select>
+            </label>
+            <label class="field">
+              <span>Mode</span>
+              <select id="pg-mode">
+                <option value="search">Semantic Search (/v2/retrieval/search)</option>
+                <option value="context">Context Pack (/v2/retrieval/context)</option>
+                <option value="answer">Cited Answer (/v2/retrieval/answer)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Budget Tokens / Limit</span>
+              <input type="number" id="pg-budget" value="2000" min="100" max="16000" />
+            </label>
+          </div>
+          <div class="form-row mt-12">
+            <label class="field" style="flex: 1">
+              <span>Query / Task / Question</span>
+              <input type="text" id="pg-query" placeholder="e.g. 个人核心 AI Agent 项目经验与技术栈" />
+            </label>
+            <div class="field field-btn">
+              <button class="btn btn-primary" id="pg-run-btn">Run Query</button>
+            </div>
+          </div>
+          <div class="mt-16" id="pg-meta"></div>
+          <div class="mt-12" id="pg-results"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>
